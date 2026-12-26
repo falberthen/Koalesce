@@ -12,3 +12,15 @@ Full arguments reference for **Koalesce CLI**.
 | `--insecure` | `-k`, `-i` | No       | Skip SSL certificate validation (for self-signed certs).    |
 | `--verbose`  |            | No       | Enable detailed logging.                                    |
 | `--version`  |            | No       | Display current version.                                    |
+
+> 💡 **Note:** a relative `FilePath` in the configuration file is resolved from the folder of that file.
+
+## Exit codes
+
+| Code | Meaning                                                             |
+| ---- | ------------------------------------------------------------------- |
+| `0`  | Merge completed. Sources that were not loaded are listed.           |
+| `1`  | Invalid arguments or configuration.                                 |
+| `2`  | No source could be loaded, or one failed with `FailOnServiceLoadError`. |
+| `3`  | A file could not be written.                                        |
+| `99` | Unexpected error.                                                   |
