@@ -6,7 +6,7 @@ All notable changes to **Koalesce** will be documented in this file.
 
 ---
 
-## [1.0.0-beta.11] - Unreleased
+## [1.0.0-beta.11] - 2026-12-26
 
 ### Security
 
