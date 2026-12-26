@@ -1,32 +1,36 @@
 namespace Koalesce.Core;
 
 /// <summary>
-/// Middleware to handle API requests
+/// Serves the merged OpenAPI document and its merge report.
 /// </summary>
 public class KoalesceMiddleware
 {
+	private const string JsonContentType = "application/json";
+
 	private readonly string? _mergedEndpoint;
 	private readonly string? _mergeReportEndpoint;
 	private readonly bool _reportAsHtml;
+	private readonly string _documentContentType;
 	private readonly IKoalesceMergeService _mergeService;
 	private readonly ILogger<KoalesceMiddleware> _logger;
 	private readonly RequestDelegate _next;
 
-	// Caching (for the merged document only)
 	private readonly IMemoryCache _cache;
 	private readonly CacheOptions _cacheOptions;
 
-	// Report is stored as a simple field — always available after any merge,
-	// independent of cache settings, and never expires on its own.
+	// Kept outside the cache, so it never expires.
 	private volatile MergeReport? _lastReport;
 
-	private static readonly System.Text.Json.JsonSerializerOptions _reportJsonOptions = new()
+	private static readonly JsonSerializerOptions _reportJsonOptions = new()
 	{
-		PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
-		DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+		PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+		DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
 		WriteIndented = true
 	};
 
+	/// <summary>
+	/// Initializes the middleware from the configured options.
+	/// </summary>
 	public KoalesceMiddleware(
 		IOptions<CoreOptions> options,
 		ILogger<KoalesceMiddleware> logger,
@@ -49,151 +53,90 @@ public class KoalesceMiddleware
 		_mergedEndpoint = opts.MergedEndpoint;
 		_mergeReportEndpoint = opts.MergeReportEndpoint;
 		_reportAsHtml = _mergeReportEndpoint?.EndsWith(".html", StringComparison.OrdinalIgnoreCase) == true;
+		_documentContentType = Path.GetExtension(_mergedEndpoint)?.ToLowerInvariant() is ".yaml" or ".yml"
+			? "application/yaml"
+			: JsonContentType;
 	}
 
 	/// <summary>
-	/// Middleware invocation logic.
+	/// Serves the merged document and the merge report on their configured endpoints.
 	/// </summary>
 	public async Task InvokeAsync(HttpContext context)
 	{
-		// When using the middleware, MergedEndpoint must be configured
 		if (string.IsNullOrEmpty(_mergedEndpoint))
 			throw new KoalesceInvalidConfigurationValuesException(CoreConstants.MergedEndpointCannotBeEmpty);
 
-		// Only log the generic request path if Debug level is actually enabled
-		// This prevents "spamming" logs for every single API request in Production
-		if (_logger.IsEnabled(LogLevel.Debug))
-			_logger.LogDebug("Koalesce Middleware inspecting path: {RequestPath}", context.Request.Path);
-
-		bool isMergedRequest = context.Request.Path.Equals(_mergedEndpoint, StringComparison.OrdinalIgnoreCase);
-		bool isReportRequest = _mergeReportEndpoint is not null
-			&& context.Request.Path.Equals(_mergeReportEndpoint, StringComparison.OrdinalIgnoreCase);
-
-		if (!isMergedRequest && !isReportRequest)
-		{
-			await _next(context);
-			return;
-		}
-
-		// Report endpoint is read-only: it never triggers a merge.
-		// It serves the last report produced by a merge, or empty content if no merge has occurred yet.
-		if (isReportRequest)
-		{
+		if (context.Request.Path.Equals(_mergedEndpoint, StringComparison.OrdinalIgnoreCase))
+			await ServeMergedDocumentAsync(context);
+		else if (!string.IsNullOrEmpty(_mergeReportEndpoint) && context.Request.Path.Equals(_mergeReportEndpoint, StringComparison.OrdinalIgnoreCase))
 			await ServeReportAsync(context);
-			return;
-		}
-
-		// Merged endpoint: trigger merge (with caching)
-		if (_cacheOptions.DisableCache)
-		{
-			_logger.LogInformation("Cache is disabled. Always recomputing Koalesced document.");
-			await RecomputeAndRespondAsync(context);
-			return;
-		}
-
-		if (_cache.TryGetValue(_mergedEndpoint!, out string? cached) && !string.IsNullOrEmpty(cached))
-		{
-			_logger.LogInformation("Returning cached Koalesced document.");
-			context.Response.ContentType = "application/json";
-			await context.Response.WriteAsync(cached);
-			return;
-		}
-
-		_logger.LogInformation("Cache expired or not found. Rebuilding Koalesced document...");
-		await RecomputeAndRespondAsync(context);
+		else
+			await _next(context);
 	}
 
 	/// <summary>
-	/// Serves the merge report. The output format (JSON or HTML)
-	/// is determined by the configured endpoint extension.
-	/// Returns empty content if no merge has occurred yet.
+	/// Serves the report of the last merge, and never triggers a new one.
 	/// </summary>
-	private async Task ServeReportAsync(HttpContext context)
+	private Task ServeReportAsync(HttpContext context)
 	{
 		var report = _lastReport;
 
-		if (report is not null)
-		{
-			_logger.LogInformation("Returning merge report.");
-
-			if (_reportAsHtml)
-			{
-				context.Response.ContentType = "text/html; charset=utf-8";
-				await context.Response.WriteAsync(MergeReportHtmlRenderer.Render(report));
-			}
-			else
-			{
-				context.Response.ContentType = "application/json";
-				await context.Response.WriteAsync(
-					System.Text.Json.JsonSerializer.Serialize(report, _reportJsonOptions));
-			}
-			return;
-		}
-
-		_logger.LogInformation("No merge report available yet. Returning empty report.");
-
 		if (_reportAsHtml)
 		{
-			context.Response.ContentType = "text/html; charset=utf-8";
-			await context.Response.WriteAsync(
-				"<html><body><p>No merge has been performed yet.</p></body></html>");
+			return WriteAsync(context, "text/html; charset=utf-8", report is null
+				? "<html><body><p>No merge has been performed yet.</p></body></html>"
+				: MergeReportHtmlRenderer.Render(report));
 		}
-		else
-		{
-			context.Response.ContentType = "application/json";
-			await context.Response.WriteAsync("{}");
-		}
+
+		return WriteAsync(context, JsonContentType, report is null ? "{}" : JsonSerializer.Serialize(report, _reportJsonOptions));
 	}
 
 	/// <summary>
-	/// Recomputes the merged OpenAPI document and stores it in cache.
-	/// The report is always stored as a field, independent of cache settings.
+	/// Serves the merged document from the cache, or merges the sources when it is not cached.
 	/// </summary>
-	private async Task RecomputeAndRespondAsync(HttpContext context)
+	private async Task ServeMergedDocumentAsync(HttpContext context)
 	{
 		try
 		{
-			var result = await _mergeService.MergeSpecificationsAsync();
-			string mergedDocument = result.SerializedDocument;
-
-			if (string.IsNullOrWhiteSpace(mergedDocument))
+			if (_cacheOptions.DisableCache || !_cache.TryGetValue(_mergedEndpoint!, out string? document))
 			{
-				context.Response.StatusCode = StatusCodes.Status404NotFound;
-				await context.Response.WriteAsync("No APIs available for Koalescing.");
-				return;
+				_logger.LogInformation("Building the Koalesced document.");
+				var result = await _mergeService.MergeSpecificationsAsync();
+				document = result.SerializedDocument;
+				_lastReport = result.Report ?? _lastReport;
+
+				if (!_cacheOptions.DisableCache)
+					_cache.Set(_mergedEndpoint!, document, BuildCacheEntryOptions());
 			}
 
-			// Always store the report (independent of cache settings)
-			if (result.Report is not null)
-				_lastReport = result.Report;
-
-			// Store merged document in cache if caching is enabled
-			if (!_cacheOptions.DisableCache)
-			{
-				var cacheEntryOptions = BuildCacheEntryOptions();
-				_cache.Set(_mergedEndpoint!, mergedDocument, cacheEntryOptions);
-			}
-
-			context.Response.ContentType = "application/json";
-			await context.Response.WriteAsync(mergedDocument);
+			await WriteAsync(context, _documentContentType, document!);
 		}
 		catch (Exception ex)
 		{
 			_logger.LogError(ex, "Failed to generate Koalesced specification.");
 			context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-			context.Response.ContentType = "application/json";
 
-			var errorResponse = System.Text.Json.JsonSerializer.Serialize(new
+			await WriteAsync(context, JsonContentType, JsonSerializer.Serialize(new
 			{
 				error = "Failed to Koalesce API specifications.",
 				message = "An error occurred while generating the merged OpenAPI specification. Check server logs for details.",
 				traceId = context.TraceIdentifier
-			});
-
-			await context.Response.WriteAsync(errorResponse);
+			}));
 		}
 	}
 
+	/// <summary>
+	/// Writes a response with the given content type.
+	/// </summary>
+	private static Task WriteAsync(HttpContext context, string contentType, string content)
+	{
+		context.Response.ContentType = contentType;
+		return context.Response.WriteAsync(content);
+	}
+
+	/// <summary>
+	/// Creates the cache settings, respecting the minimum expiration.
+	/// </summary>
 	private MemoryCacheEntryOptions BuildCacheEntryOptions()
 	{
 		var safeAbsoluteExpiration = Math.Max(

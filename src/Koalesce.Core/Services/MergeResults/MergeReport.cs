@@ -14,6 +14,9 @@ public record MergeReport
 	public MergeReportRemovals? Removals { get; init; }
 }
 
+/// <summary>
+/// Counts of the merge events. Zero counts are null.
+/// </summary>
 public record MergeReportSummary
 {
 	public int TotalSources { get; init; }
@@ -28,6 +31,9 @@ public record MergeReportSummary
 	public int? SecuritySchemesDeduplicated { get; init; }
 }
 
+/// <summary>
+/// Load status and settings of a source.
+/// </summary>
 public record MergeReportSource
 {
 	public string Path { get; init; } = string.Empty;
@@ -37,52 +43,59 @@ public record MergeReportSource
 	public string? ErrorMessage { get; init; }
 }
 
+/// <summary>
+/// Renamed components, grouped by type.
+/// </summary>
 public record MergeReportConflicts
 {
-	public List<MergeReportSchemaConflict>? Schemas { get; init; }
-	public List<MergeReportSecuritySchemeConflict>? SecuritySchemes { get; init; }
+	public List<MergeReportConflict>? Schemas { get; init; }
+	public List<MergeReportConflict>? SecuritySchemes { get; init; }
+	public List<MergeReportConflict>? Others { get; init; }
 }
 
-public record MergeReportSchemaConflict
+/// <summary>
+/// A component that was renamed because another source defines a different one with the same name.
+/// </summary>
+public record MergeReportConflict
 {
+	public string Component { get; init; } = string.Empty;
 	public string OriginalKey { get; init; } = string.Empty;
 	public string NewKey { get; init; } = string.Empty;
-	public string Resolution { get; init; } = string.Empty;
 	public string SourceApi { get; init; } = string.Empty;
 }
 
-public record MergeReportSecuritySchemeConflict
-{
-	public string OriginalKey { get; init; } = string.Empty;
-	public string NewKey { get; init; } = string.Empty;
-	public string Resolution { get; init; } = string.Empty;
-	public string SourceApi { get; init; } = string.Empty;
-}
-
+/// <summary>
+/// Deduplicated components, grouped by type.
+/// </summary>
 public record MergeReportDeduplication
 {
-	public List<MergeReportDeduplicatedSchema>? Schemas { get; init; }
-	public List<MergeReportDeduplicatedScheme>? SecuritySchemes { get; init; }
+	public List<MergeReportDeduplicatedComponent>? Schemas { get; init; }
+	public List<MergeReportDeduplicatedComponent>? SecuritySchemes { get; init; }
+	public List<MergeReportDeduplicatedComponent>? Others { get; init; }
 }
 
-public record MergeReportDeduplicatedSchema
+/// <summary>
+/// A component that was merged into an equal one from another source.
+/// </summary>
+public record MergeReportDeduplicatedComponent
 {
+	public string Component { get; init; } = string.Empty;
 	public string Key { get; init; } = string.Empty;
 	public string SourceApi { get; init; } = string.Empty;
 }
 
-public record MergeReportDeduplicatedScheme
-{
-	public string Key { get; init; } = string.Empty;
-	public string SourceApi { get; init; } = string.Empty;
-}
-
+/// <summary>
+/// Source paths that are not in the merged document.
+/// </summary>
 public record MergeReportRemovals
 {
 	public List<MergeReportExcludedPath>? ExcludedPaths { get; init; }
 	public List<MergeReportSkippedPath>? SkippedPaths { get; init; }
 }
 
+/// <summary>
+/// A path removed by an ExcludePaths pattern.
+/// </summary>
 public record MergeReportExcludedPath
 {
 	public string Path { get; init; } = string.Empty;
@@ -90,6 +103,9 @@ public record MergeReportExcludedPath
 	public string Pattern { get; init; } = string.Empty;
 }
 
+/// <summary>
+/// A path skipped because another source already defines it.
+/// </summary>
 public record MergeReportSkippedPath
 {
 	public string Path { get; init; } = string.Empty;

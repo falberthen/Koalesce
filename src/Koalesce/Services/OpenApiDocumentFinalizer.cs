@@ -1,107 +1,101 @@
 namespace Koalesce.Services;
 
 /// <summary>
-/// Handles post-merge finalization of an OpenAPI document and removes orphaned elements and consolidates server specs.
+/// Removes unused elements from the merged document and reports unresolved references.
 /// </summary>
-internal class OpenApiDocumentFinalizer
+internal class OpenApiDocumentFinalizer(IOptions<KoalesceOptions> options, ILogger<OpenApiDocumentFinalizer> logger)
 {
-	private readonly KoalesceOptions _options;
-	private readonly SchemaReferenceWalker _schemaReferenceWalker;
-	private readonly ILogger<OpenApiDocumentFinalizer> _logger;
+	private readonly KoalesceOptions _options = options.Value;
 
-	public OpenApiDocumentFinalizer(
-		IOptions<KoalesceOptions> options,
-		SchemaReferenceWalker schemaReferenceWalker,
-		ILogger<OpenApiDocumentFinalizer> logger)
+	/// <summary>
+	/// Removes unused tags and components, and defines the final servers.
+	/// </summary>
+	public async Task FinalizeAsync(OpenApiDocument document)
 	{
-		_options = options.Value;
-		_schemaReferenceWalker = schemaReferenceWalker;
-		_logger = logger;
+		RemoveOrphanedTags(document);
+		RemoveOrphanedComponents(document.Components!, await CollectReferencedComponentsAsync(document));
+		ConsolidateServers(document);
 	}
 
 	/// <summary>
-	/// Runs all post-merge cleanup steps on the merged document.
+	/// Removes the tags that no operation uses.
 	/// </summary>
-	public void Finalize(OpenApiDocument document)
+	private static void RemoveOrphanedTags(OpenApiDocument document)
 	{
-		RemoveOrphanedTags(document);
-		RemoveOrphanedSchemas(document);
-		RemoveOrphanedSecuritySchemes(document);
-		ConsolidateServerSpecifications(document);
+		var referenced = document.Paths.Values
+			.SelectMany(path => path.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
+			.SelectMany(operation => operation.Tags ?? Enumerable.Empty<OpenApiTagReference>())
+			.Select(tag => tag.Name)
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+		document.Tags = document.Tags!.Where(tag => referenced.Contains(tag.Name)).ToHashSet();
 	}
 
-	private void RemoveOrphanedTags(OpenApiDocument document)
+	/// <summary>
+	/// Collects the components reachable from the paths of the document.
+	/// </summary>
+	private async Task<HashSet<ComponentKey>> CollectReferencedComponentsAsync(OpenApiDocument document)
 	{
-		if (document.Tags is null || document.Tags.Count == 0)
-			return;
+		string json = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);
+		var specification = JsonNode.Parse(json)!.AsObject();
 
-		var referenced = document.Paths?.Values
-			.Where(p => p.Operations is not null)
-			.SelectMany(p => p.Operations!.Values)
-			.Where(o => o.Tags is not null)
-			.SelectMany(o => o.Tags!)
-			.Select(t => t.Name)
-			.OfType<string>()
-			.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+		var components = specification["components"];
+		specification.Remove("components");
 
-		var orphanedTags = document.Tags
-			.Where(t => t.Name != null && !referenced.Contains(t.Name))
-			.ToList();
+		var referenced = new HashSet<ComponentKey>();
+		var pending = new Queue<ComponentKey>();
+		ComponentReferences.Visit(specification, Collect);
 
-		foreach (var tag in orphanedTags)
+		while (pending.TryDequeue(out var key))
 		{
-			document.Tags.Remove(tag);
-			_logger.LogInformation("Removed orphaned tag '{TagName}' (not referenced by any operation)", tag.Name);
+			if (components?[key.Kind]?[key.Name] is { } component)
+				ComponentReferences.Visit(component, Collect);
+			else
+				logger.LogWarning("The merged document references '{Name}' in {Kind}, which no source defines.", key.Name, key.Kind);
+		}
+
+		return referenced;
+
+		string Collect(ComponentKey key)
+		{
+			if (referenced.Add(key))
+				pending.Enqueue(key);
+			return key.Name;
 		}
 	}
 
-	private void RemoveOrphanedSchemas(OpenApiDocument document)
+	/// <summary>
+	/// Removes the components that are not referenced.
+	/// </summary>
+	private static void RemoveOrphanedComponents(OpenApiComponents components, HashSet<ComponentKey> referenced)
 	{
-		if (document.Components?.Schemas is null || document.Components.Schemas.Count == 0)
-			return;
+		RemoveOrphans(components.Schemas, ComponentKinds.Schemas);
+		RemoveOrphans(components.Responses, "responses");
+		RemoveOrphans(components.Parameters, "parameters");
+		RemoveOrphans(components.Examples, "examples");
+		RemoveOrphans(components.RequestBodies, "requestBodies");
+		RemoveOrphans(components.Headers, "headers");
+		RemoveOrphans(components.SecuritySchemes, ComponentKinds.SecuritySchemes);
+		RemoveOrphans(components.Links, ComponentKinds.Links);
+		RemoveOrphans(components.Callbacks, "callbacks");
+		RemoveOrphans(components.PathItems, "pathItems");
+		RemoveOrphans(components.MediaTypes, "mediaTypes");
 
-		var referenced = _schemaReferenceWalker.CollectReferencedSchemas(document);
-		foreach (var key in document.Components.Schemas.Keys.Where(k => !referenced.Contains(k)).ToList())
+		void RemoveOrphans<T>(IDictionary<string, T>? section, string kind)
 		{
-			document.Components.Schemas.Remove(key);
-			_logger.LogInformation("Removed orphaned schema '{SchemaName}' (not referenced by any path)", key);
+			foreach (string name in section?.Keys.Where(name => !referenced.Contains(new ComponentKey(kind, name))).ToList() ?? [])
+				section!.Remove(name);
 		}
 	}
 
-	private void RemoveOrphanedSecuritySchemes(OpenApiDocument document)
+	/// <summary>
+	/// Replaces the servers with the gateway URL, or adds a default when there are none.
+	/// </summary>
+	private void ConsolidateServers(OpenApiDocument document)
 	{
-		if (document.Components?.SecuritySchemes is null || document.Components.SecuritySchemes.Count == 0)
-			return;
-
-		static IEnumerable<string> GetSchemeIds(IList<OpenApiSecurityRequirement>? reqs)
-			=> reqs?.SelectMany(r => r.Keys.OfType<OpenApiSecuritySchemeReference>())
-				.Select(k => k.Reference?.Id).OfType<string>() ?? [];
-
-		var referenced = GetSchemeIds(document.Security)
-			.Concat(document.Paths?.Values
-				.Where(p => p.Operations is not null)
-				.SelectMany(p => p.Operations!.Values)
-				.SelectMany(o => GetSchemeIds(o.Security)) ?? [])
-			.ToHashSet();
-
-		foreach (var key in document.Components.SecuritySchemes.Keys.Where(k => !referenced.Contains(k)).ToList())
-		{
-			document.Components.SecuritySchemes.Remove(key);
-			_logger.LogInformation("Removed orphaned security scheme '{SchemeName}' (not referenced by any security requirement)", key);
-		}
-	}
-
-	private void ConsolidateServerSpecifications(OpenApiDocument doc)
-	{
-		doc.Servers ??= [];
 		if (!string.IsNullOrEmpty(_options.ApiGatewayBaseUrl))
-		{
-			doc.Servers.Clear();
-			doc.Servers.Add(new OpenApiServer { Url = _options.ApiGatewayBaseUrl, Description = "API Gateway" });
-		}
-		else if (doc.Servers.Count == 0)
-		{
-			doc.Servers.Add(new OpenApiServer { Url = "/" });
-		}
+			document.Servers = [new OpenApiServer { Url = _options.ApiGatewayBaseUrl, Description = "API Gateway" }];
+		else if (document.Servers!.Count == 0)
+			document.Servers.Add(new OpenApiServer { Url = "/" });
 	}
 }

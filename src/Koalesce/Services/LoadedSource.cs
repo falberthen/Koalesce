@@ -1,0 +1,37 @@
+namespace Koalesce.Services;
+
+/// <summary>
+/// An API source together with its loaded specification.
+/// </summary>
+internal sealed class LoadedSource(ApiSource options, JsonObject specification)
+{
+	public ApiSource Options { get; } = options;
+	public JsonObject Specification { get; } = specification;
+
+	public string ApiName { get; } = (string?)specification["info"]?["title"] ?? KoalesceConstants.UnknownApi;
+	public string ApiVersion { get; } = (string?)specification["info"]?["version"] ?? KoalesceConstants.DefaultVersion;
+
+	/// <summary>
+	/// Indicates whether the source has a virtual prefix.
+	/// </summary>
+	public bool HasVirtualPrefix => !string.IsNullOrWhiteSpace(Options.VirtualPrefix);
+
+	/// <summary>
+	/// Prefix used to rename conflicting components of this source.
+	/// </summary>
+	public string NamePrefix => (HasVirtualPrefix ? Options.VirtualPrefix! : ApiName).CleanName().ToPascalCase();
+
+	/// <summary>
+	/// Component sections, such as "schemas" and "parameters".
+	/// </summary>
+	public IEnumerable<KeyValuePair<string, JsonObject>> Components =>
+		from section in Specification["components"] as JsonObject ?? []
+		where section.Value is JsonObject && !section.Key.StartsWith("x-")
+		select KeyValuePair.Create(section.Key, section.Value.AsObject());
+
+	/// <summary>
+	/// Parses the specification into an OpenAPI document.
+	/// </summary>
+	public OpenApiDocument ToDocument() =>
+		OpenApiDocument.Parse(Specification.ToJsonString(), OpenApiConstants.Json).Document!;
+}

@@ -1,108 +1,59 @@
 namespace Koalesce.Services;
 
 /// <summary>
-/// Service responsible for serializing OpenAPI documents to JSON or YAML format.
+/// Serializes OpenAPI documents to JSON or YAML in the configured version.
 /// </summary>
-internal class OpenApiDocumentSerializer
+internal partial class OpenApiDocumentSerializer
 {
-	private readonly ILogger<OpenApiDocumentSerializer> _logger;
 	private readonly KoalesceOptions _options;
+	private readonly OpenApiSpecVersion _version;
 
-	// Compiled regex patterns for better performance
-	private static readonly Regex YamlVersionPattern = new(@"^openapi:\s*.+$", RegexOptions.Compiled | RegexOptions.Multiline);
-	private static readonly Regex JsonVersionPattern = new(@"""openapi""\s*:\s*""[^""]+""", RegexOptions.Compiled);
-
-	public OpenApiDocumentSerializer(
-		ILogger<OpenApiDocumentSerializer> logger,
-		IOptions<KoalesceOptions> options)
+	/// <summary>
+	/// Initializes the serializer and validates the configured version.
+	/// </summary>
+	public OpenApiDocumentSerializer(IOptions<KoalesceOptions> options)
 	{
-		ArgumentNullException.ThrowIfNull(logger);
-		ArgumentNullException.ThrowIfNull(options?.Value);
-
-		_logger = logger;
 		_options = options.Value;
-		ValidateOpenApiVersion();
+
+		if (_options.OpenApiVersion is null || !KoalesceConstants.SupportedOpenApiVersions.Contains(_options.OpenApiVersion))
+		{
+			throw new NotSupportedException(string.Format(
+				KoalesceConstants.UnsupportedOpenApiVersionError,
+				_options.OpenApiVersion,
+				string.Join(", ", KoalesceConstants.SupportedOpenApiVersions)));
+		}
+
+		_version = _options.OpenApiVersion[..3] switch
+		{
+			"2.0" => OpenApiSpecVersion.OpenApi2_0,
+			"3.0" => OpenApiSpecVersion.OpenApi3_0,
+			"3.1" => OpenApiSpecVersion.OpenApi3_1,
+			_ => OpenApiSpecVersion.OpenApi3_2
+		};
 	}
 
 	/// <summary>
-	/// Serializes the OpenAPI document to JSON or YAML format.
+	/// Serializes the document in the format given by the extension of the path.
 	/// </summary>
-	/// <param name="document">The OpenAPI document to serialize.</param>
-	/// <param name="outputPath">Optional output path to determine format. Falls back to MergedEndpoint if not provided.</param>
+	/// <param name="document">The document to serialize.</param>
+	/// <param name="outputPath">Path that defines the format. Defaults to MergedEndpoint.</param>
 	public async Task<string> SerializeAsync(OpenApiDocument document, string? outputPath = null)
 	{
-		OpenApiSpecVersion version = GetOpenApiSpecVersion();
-		bool isYaml = IsYamlFormat(outputPath);
+		bool isYaml = (outputPath ?? _options.MergedEndpoint)?.GetFormatFromLocation() == OpenApiConstants.Yaml;
+
+		SchemaPreservation.Restore(document, _version);
 
 		string serialized = isYaml
-			? await document.SerializeAsYamlAsync(version)
-			: await document.SerializeAsJsonAsync(version);
+			? await document.SerializeAsYamlAsync(_version)
+			: await document.SerializeAsJsonAsync(_version);
 
-		// Ensure the correct OpenAPI version is enforced in the output
-		serialized = ReplaceOpenApiVersion(serialized, isYaml);
-
-		_logger.LogInformation("Serialized Koalesced document using version {Version} as {Format}",
-			_options.OpenApiVersion, isYaml ? "YAML" : "JSON");
-
-		return serialized;
+		// The library always writes its own patch version.
+		return PatchVersionRegex().Replace(serialized, $"${{key}}{_options.OpenApiVersion}", count: 1);
 	}
 
 	/// <summary>
-	/// Replaces the OpenAPI version in the serialized document with the configured version.
-	/// Uses compiled regex patterns for better performance and only replaces the first occurrence.
+	/// Matches the version number of a JSON or YAML document.
 	/// </summary>
-	private string ReplaceOpenApiVersion(string serialized, bool isYaml)
-	{
-		if (isYaml)
-			return YamlVersionPattern.Replace(serialized, $"openapi: {_options.OpenApiVersion}", count: 1);
-
-		return JsonVersionPattern.Replace(serialized, $"\"openapi\": \"{_options.OpenApiVersion}\"", count: 1);
-	}
-
-	/// <summary>
-	/// Determines if the output format should be YAML based on the path extension.
-	/// </summary>
-	/// <param name="outputPath">Optional output path. Falls back to MergedEndpoint if not provided.</param>
-	private bool IsYamlFormat(string? outputPath = null)
-	{
-		// Use outputPath if provided, otherwise fall back to MergedEndpoint
-		var path = outputPath ?? _options.MergedEndpoint;
-		return Path.GetExtension(path)?.ToLowerInvariant() switch
-		{
-			".yaml" or ".yml" => true,
-			_ => false
-		};
-	}
-
-	/// <summary>
-	/// Determines the OpenAPI spec version.
-	/// </summary>
-	private OpenApiSpecVersion GetOpenApiSpecVersion() =>
-		GetMajorVersion() switch
-		{
-			"2" => OpenApiSpecVersion.OpenApi2_0,
-			"3" => OpenApiSpecVersion.OpenApi3_0,
-			_ => throw new NotSupportedException($"Unsupported OpenAPI version: {_options.OpenApiVersion}")
-		};
-
-	/// <summary>
-	/// Extracts the major OpenAPI version.
-	/// </summary>
-	private string GetMajorVersion() =>
-		_options.OpenApiVersion?.Trim().Split('.')[0]
-			?? throw new ArgumentException("Invalid OpenAPI version");
-
-	/// <summary>
-	/// Validates the OpenAPI version.
-	/// </summary>
-	private void ValidateOpenApiVersion()
-	{
-		if (string.IsNullOrWhiteSpace(_options.OpenApiVersion) ||
-			!KoalesceConstants.SupportedOpenApiVersions.Contains(_options.OpenApiVersion))
-		{
-			var supported = string.Join(", ", KoalesceConstants.SupportedOpenApiVersions);
-			throw new NotSupportedException(
-				string.Format(KoalesceConstants.UnsupportedOpenApiVersionError, _options.OpenApiVersion, supported));
-		}
-	}
+	[GeneratedRegex("""(?<key>^\s*"?openapi"?:\s*['"]?)[\d.]+""", RegexOptions.Multiline)]
+	private static partial Regex PatchVersionRegex();
 }

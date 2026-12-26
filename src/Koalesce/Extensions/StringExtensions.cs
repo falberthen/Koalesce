@@ -1,5 +1,8 @@
 ﻿namespace Koalesce.Extensions;
 
+/// <summary>
+/// Extension methods for names, paths and file locations.
+/// </summary>
 public static class StringExtensions
 {
 	// Regex optimized for performance (compiled) to extract version from paths
