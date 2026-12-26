@@ -1,0 +1,58 @@
+openapi: 3.0.1
+info:
+  title: Billing API
+  version: v1
+paths:
+  /api/prices:
+    get:
+      summary: Get Prices
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  price:
+                    $ref: '#/components/schemas/Price'
+  /api/invoices:
+    get:
+      operationId: getItems
+      summary: Get Invoices
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+components:
+  schemas:
+    Price:
+      type: number
+      nullable: true
+    Address:
+      type: object
+      properties:
+        street:
+          type: string
+    Invoice:
+      type: object
+      properties:
+        address:
+          allOf:
+            - $ref: '#/components/schemas/Address'
+          nullable: true
+        shipping:
+          oneOf:
+            - $ref: '#/components/schemas/Address'
+          nullable: true
+        status:
+          enum: [open, paid]
+          nullable: true
+        reference:
+          oneOf:
+            - type: string
+            - type: integer
+          nullable: true

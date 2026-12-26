@@ -8,12 +8,13 @@ public class IntegrationTests : KoalesceIntegrationTestBase
 {
 	private static readonly string _outputFileName = $"apigateway-cli-output-{Guid.NewGuid()}.json";
 	private static readonly string _outputPath = Path.Combine(Path.GetTempPath(), _outputFileName);
+	private readonly string _configPath = Path.Combine(Path.GetTempPath(), $"koalesce-cli-config-{Guid.NewGuid()}.json");
 	private const string _appSettings = "RestAPIs/appsettings.openapi.json";
 
 	[Fact]
 	public async Task KoalesceForOpenAPICLI_WhenRunWithValidConfig_ShouldMergeOpenAPIRoutes()
 	{
-		var configFullPath = Path.Combine(AppContext.BaseDirectory, _appSettings);
+		await File.WriteAllTextAsync(_configPath, ReadSettings(_appSettings));
 
 		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
@@ -22,9 +23,10 @@ public class IntegrationTests : KoalesceIntegrationTestBase
 		if (File.Exists(_outputPath))
 			File.Delete(_outputPath);
 
-		var result = await CliTestHelpers.RunKoalesceCliAsync(configFullPath, _outputPath);
+		var result = await CliTestHelpers.RunKoalesceCliAsync(_configPath, _outputPath);
 
 		await koalescingApi.StopAsync();
+		File.Delete(_configPath);
 
 		Assert.True(result.ExitCode == 0, $"CLI failed with exit code {result.ExitCode}.\nOutput:\n{result.Output}");
 		Assert.True(File.Exists(_outputPath), "Output file was not created!");
@@ -38,17 +40,15 @@ public class IntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task KoalesceForOpenAPICLI_WhenRunWithRelativePaths_ShouldMergeOpenAPIRoutes()
 	{
-		var configFullPath = Path.Combine(AppContext.BaseDirectory, _appSettings);
-
 		// Create a temp directory to serve as the working directory
 		var tempDir = Path.Combine(Path.GetTempPath(), $"koalesce-cli-test-{Guid.NewGuid()}");
 		Directory.CreateDirectory(tempDir);
 
 		try
 		{
-			// Copy the config file into the temp working directory
+			// Write the config file into the temp working directory
 			var relativeConfigName = "config.json";
-			File.Copy(configFullPath, Path.Combine(tempDir, relativeConfigName));
+			await File.WriteAllTextAsync(Path.Combine(tempDir, relativeConfigName), ReadSettings(_appSettings));
 
 			var relativeOutputName = "output.json";
 
@@ -172,21 +172,14 @@ internal static class CliTestHelpers
 
 	public static string GetCliDllPath()
 	{
-		var repoRoot = GetSolutionRoot();
-		var configurations = new[] { "Release", "Debug" };
+		// Tests run from bin/{configuration}/{framework}.
+		var framework = new DirectoryInfo(AppContext.BaseDirectory);
+		var configuration = framework.Parent!;
 
-		foreach (var config in configurations)
-		{
-			var candidate = Path.Combine(
-				repoRoot,
-				"src", "Koalesce.CLI", "bin", config, "net10.0", "Koalesce.CLI.dll"
-			);
+		var path = Path.Combine(
+			GetSolutionRoot(), "src", "Koalesce.CLI", "bin", configuration.Name, framework.Name, "Koalesce.CLI.dll");
 
-			if (File.Exists(candidate))
-				return candidate;
-		}
-
-		throw new FileNotFoundException("Could not locate Koalesce.CLI.dll in either Release or Debug configuration.");
+		return File.Exists(path) ? path : throw new FileNotFoundException("Could not locate Koalesce.CLI.dll.", path);
 	}
 
 	private static string GetSolutionRoot()

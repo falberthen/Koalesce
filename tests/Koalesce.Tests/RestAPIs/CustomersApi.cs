@@ -6,9 +6,9 @@ public class CustomersApi
 	{
 		var builder = WebApplication.CreateBuilder();
 
-		// Bind to a fixed port for testing
+		// Port 0 lets the system choose a free port.
 		builder.WebHost.UseKestrel()
-			.UseUrls("http://localhost:8001");
+			.UseUrls("http://127.0.0.1:0");
 
 		var app = builder.Build();
 
