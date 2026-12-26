@@ -1,5 +1,8 @@
 ﻿namespace Koalesce.Constants;
 
+/// <summary>
+/// Defaults, supported versions and messages of the OpenAPI merge.
+/// </summary>
 public static class KoalesceConstants
 {
 	#region OpenApiOptions Validation Messages
@@ -8,11 +11,10 @@ public static class KoalesceConstants
 	#endregion
 
 	#region OpenApiDocumentMerger
-	public const string DefaultOpenApiVersion = "3.0.1";
+	public const string DefaultOpenApiVersion = "3.1.0";
 	public const string DefaultTitle = "My Koalesced API";
 	public const string DefaultVersion = "v1";
 	public const string UnknownApi = "Unknown API";
-	public const string UnknownTagName = "Unknown";
 	#endregion
 
 	#region OpenAPI Supported Versions
@@ -23,7 +25,7 @@ public static class KoalesceConstants
 	[
 		"2.0",
 		"3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4",
-		"3.1.0", "3.1.1",
+		"3.1.0", "3.1.1", "3.1.2",
 		"3.2.0"
 	];
 

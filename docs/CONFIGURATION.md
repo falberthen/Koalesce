@@ -40,11 +40,11 @@ Each source must have **either** `Url` **or** `FilePath`:
 | Setting          | Type     | Default | Description |
 |------------------|----------|----------|-------------|
 | `Info` | [OpenApiInfo](https://learn.microsoft.com/en-us/dotnet/api/microsoft.openapi.openapiinfo) | `object` | Open API Info Object, it provides the metadata about the Open API 
-| `OpenApiVersion` | `string` | `"3.0.1"` | Target version *(2.0, 3.0.x, 3.1.x, 3.2.x)*  |
+| `OpenApiVersion` | `string` | `"3.1.0"` | Target version *(2.0, 3.0.x, 3.1.x, 3.2.x)*  |
 | `ApiGatewayBaseUrl` |  `string` | `null` | Gateway URL *(⚠️ rewrites server URLs in spec)* |
 | `SkipIdenticalPaths` |  `boolean`  | `true` | If `false`, throws on duplicate paths  |
 | `SchemaConflictPattern` |  `string`  | `"{Prefix}{SchemaName}"` | Schema rename pattern  |
-| `FailOnServiceLoadError` |  `boolean` | `false` | If `true`, fails startup on unreachable source |
+| `FailOnServiceLoadError` |  `boolean` | `false` | If `true`, the merge fails when any source cannot be loaded. It always fails when no source can be loaded |
 | `HttpTimeoutSeconds` |  `int`  | `15` | Timeout for fetching remote specs |
 
 #### Merge Report *(Middleware Only)*
