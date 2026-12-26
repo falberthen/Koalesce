@@ -1,129 +1,69 @@
-﻿using Koalesce.Services.Report;
-
-namespace Koalesce.Services;
+﻿namespace Koalesce.Services;
 
 /// <summary>
-/// Service responsible for merging OpenAPI paths from source documents into a target document.
+/// Merges the paths of a source into the merged document.
 /// </summary>
-internal class OpenApiPathMerger
+internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<OpenApiPathMerger> logger)
 {
-	private readonly KoalesceOptions _options;
-	private readonly ILogger<OpenApiPathMerger> _logger;
-
-	public OpenApiPathMerger(
-		IOptions<KoalesceOptions> options,
-		ILogger<OpenApiPathMerger> logger)
-	{
-		_options = options.Value;
-		_logger = logger;
-	}
+	private readonly KoalesceOptions _options = options.Value;
 
 	/// <summary>
-	/// Merges the paths from the specified OpenAPI source document into the target paths collection, applying exclusions,
-	/// virtual prefixing, and collision handling as configured.
-	/// </summary>	
+	/// Merges the paths of a source, applying exclusions, the virtual prefix and collision handling.
+	/// Excluded paths are removed from the source document.
+	/// </summary>
 	public void MergePaths(
-		OpenApiDocument sourceDocument,
-		OpenApiPaths targetPaths,
-		string apiName,
-		ApiSource apiSource,
-		OpenApiServer? sourceServerEntry,
-		MergeReportBuilder reportBuilder)
+		LoadedSource source, OpenApiDocument document, OpenApiPaths target, OpenApiServer? server, MergeReportBuilder report)
 	{
-		if (sourceDocument.Paths is null)
-			return;
-
-		var globalSecurityRequirements = sourceDocument.Security;
-
-		foreach (var (originalPath, pathItem) in sourceDocument.Paths)
+		foreach (var (path, pathItem) in document.Paths.ToList())
 		{
-			// Check Exclusions
-			var matchedPattern = GetMatchedExclusionPattern(originalPath, apiSource.ExcludePaths);
-			if (matchedPattern is not null)
+			if (GetMatchedExclusionPattern(path, source.Options.ExcludePaths) is { } pattern)
 			{
-				reportBuilder.AddExcludedPath(originalPath, apiName, matchedPattern);
-				_logger.LogInformation("Excluding path '{Path}' from '{ApiName}'", originalPath, apiName);
+				document.Paths.Remove(path);
+				report.AddExcludedPath(path, source.ApiName, pattern);
+				logger.LogInformation("Excluding path '{Path}' from '{ApiName}'", path, source.ApiName);
 				continue;
 			}
 
-			// Generate New Path Key (Prefixing)
-			string newPathKey = string.IsNullOrEmpty(apiSource.VirtualPrefix)
-				? originalPath
-				: $"/{apiSource.VirtualPrefix.Trim('/')}/{originalPath.TrimStart('/')}";
+			string mergedPath = string.IsNullOrEmpty(source.Options.VirtualPrefix)
+				? path
+				: $"/{source.Options.VirtualPrefix.Trim('/')}/{path.TrimStart('/')}";
 
-			// Collision Check
-			if (targetPaths.ContainsKey(newPathKey))
+			if (!target.TryAdd(mergedPath, pathItem))
 			{
 				if (!_options.SkipIdenticalPaths)
-				{
-					throw new KoalesceIdenticalPathFoundException(newPathKey, apiName);
-				}
+					throw new KoalesceIdenticalPathFoundException(mergedPath, source.ApiName);
 
-				reportBuilder.AddSkippedPath(newPathKey, apiName);
-				_logger.LogWarning("Skipping identical path '{Path}' from '{ApiName}'.", newPathKey, apiName);
-
+				report.AddSkippedPath(mergedPath, source.ApiName);
+				logger.LogWarning("Skipping identical path '{Path}' from '{ApiName}'.", mergedPath, source.ApiName);
 				continue;
 			}
 
-			// Create New Path Item
-			var newPathItem = new OpenApiPathItem
-			{
-				Summary = pathItem.Summary,
-				Description = pathItem.Description,
-				Parameters = pathItem.Parameters?.ToList() ?? []
-			};
+			report.IncrementPathsMerged();
 
-			targetPaths[newPathKey] = newPathItem;
-			reportBuilder.IncrementPathsMerged();
+			if (!string.IsNullOrEmpty(_options.ApiGatewayBaseUrl))
+				pathItem.Servers?.Clear();
 
-			// Process Operations
-			if (pathItem.Operations is null) continue;
-
-			foreach (var (opType, operation) in pathItem.Operations)
-			{
-				ProcessOperation(operation, apiSource, sourceServerEntry, globalSecurityRequirements);
-				newPathItem.Operations ??= new Dictionary<HttpMethod, OpenApiOperation>();
-				newPathItem.Operations[opType] = operation;
-			}
+			foreach (var operation in pathItem.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
+				ProcessOperation(operation, pathItem, server, document.Security);
 		}
 	}
 
 	/// <summary>
-	/// Processes and updates the specified OpenAPI operation with namespacing, server information, and summary defaults
-	/// based on the provided API source and server entry.
-	/// </summary>	
+	/// Applies to an operation the settings that its source declared for the whole document.
+	/// </summary>
 	private void ProcessOperation(
 		OpenApiOperation operation,
-		ApiSource apiSource,
-		OpenApiServer? serverEntry,
+		IOpenApiPathItem pathItem,
+		OpenApiServer? server,
 		IList<OpenApiSecurityRequirement>? globalSecurity)
 	{
-		// Namespace OperationId
-		if (!string.IsNullOrEmpty(operation.OperationId) && !string.IsNullOrEmpty(apiSource.VirtualPrefix))
-		{
-			string cleanPrefix = apiSource.VirtualPrefix.Replace("/", "").Replace("-", "");
-			operation.OperationId = $"{cleanPrefix}_{operation.OperationId}";
-		}
-
-		// Handle Servers
 		if (!string.IsNullOrEmpty(_options.ApiGatewayBaseUrl))
-		{
 			operation.Servers?.Clear();
-		}
-		else if (serverEntry != null)
-		{
-			operation.Servers ??= [];
-			if (!operation.Servers.Any(s => s.Url == serverEntry.Url))
-				operation.Servers.Add(serverEntry);
-		}
+		else if (server is not null && operation.Servers is not { Count: > 0 } && pathItem.Servers is not { Count: > 0 })
+			operation.Servers = [server];
 
-		// Materialize Security
-		if ((operation.Security == null || operation.Security.Count == 0) 
-			&& globalSecurity?.Count > 0)
-		{
-			operation.Security = [.. globalSecurity];
-		}
-
+		// An empty list means that the operation is public.
+		operation.Security ??= globalSecurity;
 		operation.Summary ??= string.Empty;
 	}
 

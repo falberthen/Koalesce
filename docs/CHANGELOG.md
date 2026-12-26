@@ -6,6 +6,40 @@ All notable changes to **Koalesce** will be documented in this file.
 
 ---
 
+## [1.0.0-beta.11] - 2026-12-26
+
+### Security
+
+- Updated `Microsoft.OpenApi` to `3.11.1`. Versions up to `3.5.3` could crash while parsing circular schemas ([GHSA-v5pm-xwqc-g5wc](https://github.com/advisories/GHSA-v5pm-xwqc-g5wc)).
+
+### Fixed
+
+- **Wrong schema after deduplication**: Schemas with equal text that reference different schemas are no longer deduplicated. Previously, an operation could silently point to a schema of another API.
+- **Lost components**: `parameters`, `responses`, `requestBodies`, `headers`, `examples`, `links`, `callbacks`, `pathItems` and `mediaTypes` are now merged, and renamed when they conflict. Previously, their references were left unresolved.
+- **Schemas removed while in use**: Schemas referenced only in headers, callbacks or `not` are now kept.
+- **Discriminators**: `discriminator.mapping` now follows renamed schemas. When a mapping is missing, it is added, so the original values remain valid after a rename.
+- **Derived schemas removed**: Schemas that extend a base schema with a discriminator are now kept, even when nothing else references them.
+- **Links**: `links` now follow the operations of a source with a `VirtualPrefix`, including renamed ids.
+- **Duplicate operation ids**: Sources without a `VirtualPrefix` that repeat an `operationId` no longer produce an invalid document. The later one receives the API title as prefix.
+- **Public operations marked as protected**: An operation that declares `security: []` no longer inherits the global security of its source.
+- **OAuth flows**: Security schemes with different `flows` are no longer deduplicated.
+- **OpenAPI 3.1 and 3.2 output**: The document now uses the syntax of the configured version. Previously, it was written as 3.0 with a different version number. Nullable references become a choice between the schema and `null`.
+- **Servers**: Operations now keep their server when another source declares the same URL, and keep the servers they declare themselves.
+- **Content type**: YAML documents are served as `application/yaml`.
+- OpenAPI `3.1.2` sources are now accepted.
+- **.NET 8 configuration**: A source with `"PrefixTagsWith": null` no longer fails at startup. Blank source settings are now treated as not set.
+
+### Changed
+
+#### ⚠️ Breaking Changes
+
+- **Default version**: The default `OpenApiVersion` is now `3.1.0`. Set it to `3.0.1` if your tools do not support OpenAPI 3.1.
+- **No source available**: The merge now fails when no source can be loaded. Previously, it returned an empty document.
+- **Generated names**: When three or more sources conflict, all sources with a `VirtualPrefix` are renamed. Previously, the third one kept the original name. Regenerate your clients after updating.
+- **Merge report**: Each renamed component has its own entry, with a `component` field. The `resolution` field was removed. Components other than schemas and security schemes are listed under `others`.
+
+---
+
 ## [1.0.0-beta.10] - 2026-02-24
 
 ### Fixed

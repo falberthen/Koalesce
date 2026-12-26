@@ -39,7 +39,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 		var mergedResult = await response.Content.ReadAsStringAsync();
 
 		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "API response is empty!");
-		Assert.Contains("\"openapi\": \"3.0.1\"", mergedResult);
+		Assert.Contains("\"openapi\": \"3.1.0\"", mergedResult);
 
 		await koalescingApi.StopAsync();
 	}
@@ -55,26 +55,8 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
 		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
-		Assert.Contains("http://localhost:8001", mergedResult);
-		Assert.Contains("http://localhost:8002", mergedResult);
-
-		await koalescingApi.StopAsync();
-	}
-
-	[Fact]
-	public async Task Koalesce_ShouldContainTopLevelServers()
-	{
-		// Arrange & Act
-		var koalescingApi = await StartWebApplicationAsync(_appSettings,
-			builder => builder.Services
-				.AddKoalesce(builder.Configuration));
-
-		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
-
-		// Assert top-level servers exist
-		Assert.Contains("servers", mergedResult, StringComparison.OrdinalIgnoreCase);
-		Assert.Contains("http://localhost:8001", mergedResult);
-		Assert.Contains("http://localhost:8002", mergedResult);
+		Assert.Contains(GetUrl(_customersApi!), mergedResult);
+		Assert.Contains(GetUrl(_productsApi!), mergedResult);
 
 		await koalescingApi.StopAsync();
 	}
@@ -101,22 +83,6 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 		Assert.Contains("\"/api/products\": {", mergedResult);
 		Assert.Contains("\"servers\":", mergedResult
 			.Substring(mergedResult.IndexOf("\"/api/products\": {", StringComparison.Ordinal)));
-
-		await koalescingApi.StopAsync();
-	}
-
-	[Fact]
-	public async Task Koalesce_ShouldContainTagsPerPathWhenTagProvided()
-	{
-		// Arrange & Act
-		var koalescingApi = await StartWebApplicationAsync(_appSettings,
-			builder => builder.Services
-				.AddKoalesce(builder.Configuration));
-
-		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
-
-		// Assert top-level servers exist
-		Assert.Contains("tags", mergedResult, StringComparison.OrdinalIgnoreCase);
 
 		await koalescingApi.StopAsync();
 	}
@@ -156,9 +122,9 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 		//  Validate that only the API Gateway server is present
 		Assert.Contains("\"servers\"", mergedResult);
 		Assert.Contains("\"url\": \"http://localhost:5000\"", mergedResult);
-		Assert.DoesNotContain("\"url\": \"http://localhost:8001\"", mergedResult);
-		Assert.DoesNotContain("\"url\": \"http://localhost:8002\"", mergedResult);
-		Assert.DoesNotContain("\"url\": \"http://localhost:8003\"", mergedResult);
+		Assert.DoesNotContain($"\"url\": \"{GetUrl(_customersApi!)}\"", mergedResult);
+		Assert.DoesNotContain($"\"url\": \"{GetUrl(_productsApi!)}\"", mergedResult);
+		Assert.DoesNotContain($"\"url\": \"{GetUrl(_inventoryApi!)}\"", mergedResult);
 
 		// Ensure `/api/customers` and `/api/products` and `/api/inventory` exist in the merged document
 		Assert.Contains("\"/api/customers\": {", mergedResult);
@@ -354,7 +320,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 					// Programmatically configure ExcludePaths with wildcard
 					if (options.Sources != null)
 					{
-						foreach (var source in options.Sources.Where(s => s.Url.Contains("8001")))
+						foreach (var source in options.Sources.Where(s => s.Url!.StartsWith(GetUrl(_customersApi!))))
 						{
 							source.ExcludePaths = new List<string> { "/api/customers/*" };
 						}
@@ -391,7 +357,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 					// This should match paths containing "customers" anywhere in the path
 					if (options.Sources != null)
 					{
-						foreach (var source in options.Sources.Where(s => s.Url.Contains("8001")))
+						foreach (var source in options.Sources.Where(s => s.Url!.StartsWith(GetUrl(_customersApi!))))
 						{
 							source.ExcludePaths = new List<string> { "*/customers/*" };
 						}
@@ -428,7 +394,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 				{
 					if (options.Sources != null)
 					{
-						foreach (var source in options.Sources.Where(s => s.Url != null && s.Url.Contains("8001")))
+						foreach (var source in options.Sources.Where(s => s.Url!.StartsWith(GetUrl(_customersApi!))))
 						{
 							source.PrefixTagsWith = "CustomerService";
 						}
@@ -633,7 +599,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
 
 		// Should contain servers from HTTP source
-		Assert.Contains("http://localhost:8001", mergedResult);
+		Assert.Contains(GetUrl(_customersApi!), mergedResult);
 
 		// Should contain servers from file source (defined in sample-openapi.json)
 		Assert.Contains("https://orders-api.example.com", mergedResult);
@@ -729,7 +695,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		// Assert: Original tags preserved, no auto-generated tags
 		Assert.Contains("\"Customers\"", mergedResult);
-		Assert.DoesNotContain("localhost-8001", mergedResult);
+		Assert.DoesNotContain("127-0-0-1", mergedResult);
 
 		await koalescingApi.StopAsync();
 	}

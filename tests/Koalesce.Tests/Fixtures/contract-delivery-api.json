@@ -1,0 +1,52 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Delivery API",
+    "version": "v1"
+  },
+  "paths": {
+    "/api/deliveries": {
+      "get": {
+        "summary": "Get Deliveries",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivery"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Delivery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "oneOf": [
+              {
+                "title": "Sent",
+                "const": 1
+              },
+              {
+                "title": "Delivered",
+                "const": 2
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "const": "express"
+          }
+        }
+      }
+    }
+  }
+}

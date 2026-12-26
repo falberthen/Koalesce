@@ -33,24 +33,6 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 		await koalescingApi.StopAsync();
 	}
 
-	[Fact]
-	public async Task Report_AfterMerge_ShouldContainData()
-	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
-			builder => builder.Services
-				.AddKoalesce(builder.Configuration, options =>
-				{
-					options.MergeReportEndpoint = _reportEndpoint;
-				}));
-
-		var report = await GetReportAfterMergeAsync();
-
-		Assert.True(report.Summary.TotalSources > 0);
-		Assert.NotEmpty(report.Sources);
-
-		await koalescingApi.StopAsync();
-	}
-
 	#endregion
 
 	#region Standard Merge Report

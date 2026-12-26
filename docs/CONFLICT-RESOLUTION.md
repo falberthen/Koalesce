@@ -102,7 +102,7 @@ Catalog API    →  /api/health → ⚠️ Skipped (warning logged)
 
 ## 🟰 Identical Schemas
 
-When multiple APIs define schemas with the same name, Koalesce first checks whether the schemas are **structurally identical**. Identical schemas are **deduplicated** — only one copy is kept and all references from both sources point to it. This is particularly common with framework-generated types like ASP.NET Core's `ProblemDetails` and `ValidationProblemDetails`, which appear identically across every microservice.
+When multiple APIs define schemas with the same name, Koalesce first checks whether the schemas are **structurally identical**, including every schema they reference. Identical schemas are **deduplicated** — only one copy is kept and all references from both sources point to it. This is particularly common with framework-generated types like ASP.NET Core's `ProblemDetails` and `ValidationProblemDetails`, which appear identically across every microservice.
 
 When schemas with the same name have **different content**, Koalesce automatically renames them using the (customizable) pattern `{Prefix}{SchemaName}`.
 
@@ -110,11 +110,13 @@ When schemas with the same name have **different content**, Koalesce automatical
 
 | Scenario | Result |
 | --- | --- |
-| Both sources have `VirtualPrefix` | **Both** schemas are renamed (e.g., `InventoryProduct`, `CatalogProduct`.) |
-| Only one source has `VirtualPrefix` | Only the prefixed source's schema is renamed |
+| All sources have `VirtualPrefix` | **All** schemas are renamed (e.g., `InventoryProduct`, `CatalogProduct`) |
+| Some sources have `VirtualPrefix` | The prefixed sources' schemas are renamed |
 | Neither source has `VirtualPrefix` | First schema keeps original name. Second uses **Sanitized API Title** as prefix. |
 
-> 💡 **Note:** When falling back to the API Title, Koalesce sanitizes the string (PascalCase, alphanumeric only) to ensure valid C# identifiers. For example, `"Sales API v2"` becomes `SalesApiV2`.
+💡**Notes:** 
+- When falling back to the API Title, Koalesce sanitizes the string (PascalCase, alphanumeric only) to ensure valid C# identifiers. For example, `"Sales API v2"` becomes `SalesApiV2`.
+- The same rules apply to all other components, such as `parameters`, `responses` and `requestBodies`.
 
 **Prefix Priority:**
 
@@ -125,7 +127,7 @@ When schemas with the same name have **different content**, Koalesce automatical
 
 ## 🔐 Identical Security Schemes
 
-When multiple APIs define security schemes with the same key (e.g., `"bearerAuth"`), Koalesce compares their functional properties (`type`, `scheme`, `name`, `in`, `bearerFormat`, `openIdConnectUrl`). Identical schemes are **deduplicated**; conflicting schemes are **renamed** using the same rules as schema conflicts.
+When multiple APIs define security schemes with the same key (e.g., `"bearerAuth"`), Koalesce compares their functional properties (`type`, `scheme`, `name`, `in`, `bearerFormat`, `openIdConnectUrl`, `flows`). Identical schemes are **deduplicated**; conflicting schemes are **renamed** using the same rules as schema conflicts.
 
 **Conflict Behavior:**
 
@@ -137,6 +139,19 @@ When multiple APIs define security schemes with the same key (e.g., `"bearerAuth
 | Neither source has `VirtualPrefix` | First scheme keeps original name. Second uses **Sanitized API Title** as prefix. |
 
 > 💡 **Note:** Security references in both document-level and operation-level `security` requirements are automatically rewritten to match the renamed scheme keys.
+
+---
+
+## 🆔 Operation Ids
+
+An `operationId` must be unique in the merged document.
+
+| Scenario | Result |
+| --- | --- |
+| Source has `VirtualPrefix` | Always prefixed (e.g., `inventory_GetProducts`) |
+| Source has no `VirtualPrefix` | Kept, unless an earlier source already uses it. Then it uses **Sanitized API Title** as prefix. |
+
+> 💡 **Note:** `links` are updated to match the new ids and paths.
 
 ---
 

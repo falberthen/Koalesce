@@ -1,22 +1,21 @@
 namespace Koalesce.Services.Report;
 
 /// <summary>
-/// Mutable accumulator for building a <see cref="MergeReport"/> during the merge process.
-/// Created per merge invocation — not registered in DI.
+/// Accumulates the events of a single merge and builds its <see cref="MergeReport"/>.
 /// </summary>
 internal class MergeReportBuilder
 {
 	private readonly DateTimeOffset _timestamp = DateTimeOffset.UtcNow;
-
 	private readonly List<MergeReportSource> _sources = [];
-	private readonly List<MergeReportSchemaConflict> _schemaConflicts = [];
-	private readonly List<MergeReportSecuritySchemeConflict> _securitySchemeConflicts = [];
-	private readonly List<MergeReportDeduplicatedSchema> _deduplicatedSchemas = [];
-	private readonly List<MergeReportDeduplicatedScheme> _deduplicatedSchemes = [];
+	private readonly List<MergeReportConflict> _conflicts = [];
+	private readonly List<MergeReportDeduplicatedComponent> _deduplications = [];
 	private readonly List<MergeReportExcludedPath> _excludedPaths = [];
 	private readonly List<MergeReportSkippedPath> _skippedPaths = [];
 	private int _totalPathsMerged;
 
+	/// <summary>
+	/// Records the load status of a source.
+	/// </summary>
 	public void AddSource(SourceLoadResult result) =>
 		_sources.Add(new MergeReportSource
 		{
@@ -27,71 +26,58 @@ internal class MergeReportBuilder
 			ErrorMessage = result.ErrorMessage
 		});
 
-	public void AddSchemaConflict(
-		string originalKey, string newKey,
-		ConflictResolutionType resolution, string sourceApi) =>
-		_schemaConflicts.Add(new MergeReportSchemaConflict
+	/// <summary>
+	/// Records a renamed component.
+	/// </summary>
+	public void AddConflict(ComponentKey component, string newKey, string sourceApi) =>
+		_conflicts.Add(new MergeReportConflict
 		{
-			OriginalKey = originalKey,
+			Component = component.Kind,
+			OriginalKey = component.Name,
 			NewKey = newKey,
-			Resolution = resolution.ToString(),
 			SourceApi = sourceApi
 		});
-
-	public void AddSecuritySchemeConflict(
-		string originalKey, string newKey,
-		ConflictResolutionType resolution, string sourceApi) =>
-		_securitySchemeConflicts.Add(new MergeReportSecuritySchemeConflict
-		{
-			OriginalKey = originalKey,
-			NewKey = newKey,
-			Resolution = resolution.ToString(),
-			SourceApi = sourceApi
-		});
-
-	public void AddDeduplicatedSchema(string key, string sourceApi) =>
-		_deduplicatedSchemas.Add(new MergeReportDeduplicatedSchema
-		{
-			Key = key,
-			SourceApi = sourceApi
-		});
-
-	public void AddDeduplicatedSecurityScheme(string key, string sourceApi) =>
-		_deduplicatedSchemes.Add(new MergeReportDeduplicatedScheme
-		{
-			Key = key,
-			SourceApi = sourceApi
-		});
-
-	public void AddExcludedPath(string path, string api, string pattern) =>
-		_excludedPaths.Add(new MergeReportExcludedPath
-		{
-			Path = path,
-			Api = api,
-			Pattern = pattern
-		});
-
-	public void AddSkippedPath(string path, string api) =>
-		_skippedPaths.Add(new MergeReportSkippedPath
-		{
-			Path = path,
-			Api = api
-		});
-
-	public void IncrementPathsMerged() =>
-		_totalPathsMerged++;
 
 	/// <summary>
-	/// Builds the final report. Only populates sections and counts that have data,
-	/// so the serialized JSON stays clean — no noise from empty sections or zero counts.
+	/// Records a component that was merged into an equal one.
+	/// </summary>
+	public void AddDeduplication(ComponentKey component, string sourceApi) =>
+		_deduplications.Add(new MergeReportDeduplicatedComponent
+		{
+			Component = component.Kind,
+			Key = component.Name,
+			SourceApi = sourceApi
+		});
+
+	/// <summary>
+	/// Records a path removed by an exclusion pattern.
+	/// </summary>
+	public void AddExcludedPath(string path, string api, string pattern) =>
+		_excludedPaths.Add(new MergeReportExcludedPath { Path = path, Api = api, Pattern = pattern });
+
+	/// <summary>
+	/// Records a path that another source already defines.
+	/// </summary>
+	public void AddSkippedPath(string path, string api) =>
+		_skippedPaths.Add(new MergeReportSkippedPath { Path = path, Api = api });
+
+	/// <summary>
+	/// Counts a merged path.
+	/// </summary>
+	public void IncrementPathsMerged() => _totalPathsMerged++;
+
+	/// <summary>
+	/// Builds the report. Empty sections and zero counts are null, so the JSON omits them.
 	/// </summary>
 	public MergeReport Build()
 	{
-		int failedCount = _sources.Count(s => !s.IsLoaded);
-
-		bool hasConflicts = _schemaConflicts.Count > 0 || _securitySchemeConflicts.Count > 0;
-		bool hasDedup = _deduplicatedSchemas.Count > 0 || _deduplicatedSchemes.Count > 0;
-		bool hasRemovals = _excludedPaths.Count > 0 || _skippedPaths.Count > 0;
+		var schemaConflicts = NullIfEmpty(_conflicts.Where(c => c.Component == ComponentKinds.Schemas));
+		var securityConflicts = NullIfEmpty(_conflicts.Where(c => c.Component == ComponentKinds.SecuritySchemes));
+		var schemaDeduplications = NullIfEmpty(_deduplications.Where(d => d.Component == ComponentKinds.Schemas));
+		var securityDeduplications = NullIfEmpty(_deduplications.Where(d => d.Component == ComponentKinds.SecuritySchemes));
+		var excludedPaths = NullIfEmpty(_excludedPaths);
+		var skippedPaths = NullIfEmpty(_skippedPaths);
+		int loadedCount = _sources.Count(s => s.IsLoaded);
 
 		return new MergeReport
 		{
@@ -99,34 +85,49 @@ internal class MergeReportBuilder
 			Summary = new MergeReportSummary
 			{
 				TotalSources = _sources.Count,
-				LoadedSources = _sources.Count(s => s.IsLoaded),
-				FailedSources = NullIfZero(failedCount),
+				LoadedSources = loadedCount,
+				FailedSources = NullIfZero(_sources.Count - loadedCount),
 				TotalPathsMerged = NullIfZero(_totalPathsMerged),
-				PathsExcluded = NullIfZero(_excludedPaths.Count),
-				PathsSkipped = NullIfZero(_skippedPaths.Count),
-				SchemaConflictsResolved = NullIfZero(_schemaConflicts.Count),
-				SchemasDeduplicated = NullIfZero(_deduplicatedSchemas.Count),
-				SecuritySchemeConflictsResolved = NullIfZero(_securitySchemeConflicts.Count),
-				SecuritySchemesDeduplicated = NullIfZero(_deduplicatedSchemes.Count)
+				PathsExcluded = excludedPaths?.Count,
+				PathsSkipped = skippedPaths?.Count,
+				SchemaConflictsResolved = schemaConflicts?.Count,
+				SchemasDeduplicated = schemaDeduplications?.Count,
+				SecuritySchemeConflictsResolved = securityConflicts?.Count,
+				SecuritySchemesDeduplicated = securityDeduplications?.Count
 			},
-			Sources = [.. _sources],
-			Conflicts = hasConflicts ? new MergeReportConflicts
+			Sources = _sources,
+			Conflicts = _conflicts.Count == 0 ? null : new MergeReportConflicts
 			{
-				Schemas = _schemaConflicts.Count > 0 ? [.. _schemaConflicts] : null,
-				SecuritySchemes = _securitySchemeConflicts.Count > 0 ? [.. _securitySchemeConflicts] : null
-			} : null,
-			Deduplication = hasDedup ? new MergeReportDeduplication
+				Schemas = schemaConflicts,
+				SecuritySchemes = securityConflicts,
+				Others = NullIfEmpty(_conflicts.Where(c => IsOther(c.Component)))
+			},
+			Deduplication = _deduplications.Count == 0 ? null : new MergeReportDeduplication
 			{
-				Schemas = _deduplicatedSchemas.Count > 0 ? [.. _deduplicatedSchemas] : null,
-				SecuritySchemes = _deduplicatedSchemes.Count > 0 ? [.. _deduplicatedSchemes] : null
-			} : null,
-			Removals = hasRemovals ? new MergeReportRemovals
+				Schemas = schemaDeduplications,
+				SecuritySchemes = securityDeduplications,
+				Others = NullIfEmpty(_deduplications.Where(d => IsOther(d.Component)))
+			},
+			Removals = excludedPaths is null && skippedPaths is null ? null : new MergeReportRemovals
 			{
-				ExcludedPaths = _excludedPaths.Count > 0 ? [.. _excludedPaths] : null,
-				SkippedPaths = _skippedPaths.Count > 0 ? [.. _skippedPaths] : null
-			} : null
+				ExcludedPaths = excludedPaths,
+				SkippedPaths = skippedPaths
+			}
 		};
 	}
 
+	/// <summary>
+	/// Indicates whether a component is neither a schema nor a security scheme.
+	/// </summary>
+	private static bool IsOther(string kind) => kind is not (ComponentKinds.Schemas or ComponentKinds.SecuritySchemes);
+
+	/// <summary>
+	/// Returns null for zero.
+	/// </summary>
 	private static int? NullIfZero(int value) => value == 0 ? null : value;
+
+	/// <summary>
+	/// Returns the items as a list, or null when there are none.
+	/// </summary>
+	private static List<T>? NullIfEmpty<T>(IEnumerable<T> items) => items.ToList() is { Count: > 0 } list ? list : null;
 }

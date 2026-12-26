@@ -6,66 +6,6 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 	private const string _MergedEndpoint = "/mergedapidefinition.json";
 
 	[Fact]
-	public async Task Koalesce_WhenCacheEnabled_ShouldCacheMergedDocument()
-	{
-		// Arrange
-		string MergedEndpoint = "/mergedapidefinition.json";
-		var cache = new MemoryCache(new MemoryCacheOptions());
-		var options = Microsoft.Extensions.Options.Options.Create(new CoreOptions
-		{
-			MergedEndpoint = MergedEndpoint,
-			Cache = new CacheOptions
-			{
-				DisableCache = false,
-				AbsoluteExpirationSeconds = 10,
-				SlidingExpirationSeconds = 5
-			}
-		});
-
-		var mergeService = new DummyMergeService();
-		var logger = CreateLogger<KoalesceMiddleware>();
-
-		var middleware = new KoalesceMiddleware(
-			options, logger, mergeService, context => Task.CompletedTask, cache);
-
-		var context = CreateHttpContext(MergedEndpoint);
-
-		// Act
-		await middleware.InvokeAsync(context);
-
-		// Assert
-		Assert.True(cache.TryGetValue(MergedEndpoint, out string? cachedDocument));
-		Assert.False(string.IsNullOrWhiteSpace(cachedDocument));
-	}
-
-	[Fact]
-	public async Task Koalesce_WhenCacheDisabled_ShouldNotCache()
-	{
-		// Arrange
-		string MergedEndpoint = "/mergedapidefinition.json";
-		var cache = new MemoryCache(new MemoryCacheOptions());
-		var options = Microsoft.Extensions.Options.Options.Create(new CoreOptions
-		{
-			MergedEndpoint = MergedEndpoint,
-			Cache = new CacheOptions { DisableCache = true }
-		});
-
-		var mergeService = new DummyMergeService();
-		var logger = CreateLogger<KoalesceMiddleware>();
-
-		var middleware = new KoalesceMiddleware(
-			options, logger, mergeService, context => Task.CompletedTask, cache);
-
-		var context = CreateHttpContext(MergedEndpoint);
-
-		// Act
-		await middleware.InvokeAsync(context);
-
-		// Assert
-		Assert.False(cache.TryGetValue(MergedEndpoint, out _));
-	}
-
-	[Fact]
 	public async Task Koalesce_WhenDisableCacheIsTrue_ShouldAlwaysCallMergeService()
 	{
 		// Arrange

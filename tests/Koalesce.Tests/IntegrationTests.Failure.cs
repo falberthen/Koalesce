@@ -25,5 +25,25 @@ public partial class IntegrationTests
 		Assert.Contains("traceId", responseContent);
 
 		await koalescingApi.StopAsync();
-	}	
+	}
+
+	[Fact]
+	public async Task Koalesce_WhenNoSourceCanBeLoaded_ShouldReturnInternalServerError()
+	{
+		// Arrange
+		var koalescingApi = await StartWebApplicationAsync(_contractSettings,
+			builder => builder.Services
+				.AddKoalesce(builder.Configuration, options =>
+				{
+					options.Sources = [new ApiSource { FilePath = "Fixtures/non-existent.json" }];
+				}));
+
+		// Act
+		var response = await _httpClient.GetAsync(_mergedOpenApiPath);
+
+		// Assert
+		Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+
+		await koalescingApi.StopAsync();
+	}
 }

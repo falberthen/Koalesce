@@ -6,7 +6,6 @@
 [Collection("Koalesce Integration Tests")]
 public abstract class KoalesceIntegrationTestBase : IAsyncLifetime
 {
-	protected Uri _gatewayUri = null!;
 	protected WebApplication? _customersApi;
 	protected WebApplication? _productsApi;
 	protected WebApplication? _inventoryApi;
@@ -14,10 +13,6 @@ public abstract class KoalesceIntegrationTestBase : IAsyncLifetime
 
 	public async Task InitializeAsync()
 	{
-		int port = GetAvailablePort();
-		_gatewayUri = new Uri($"http://localhost:{port}");
-		_httpClient = new HttpClient { BaseAddress = _gatewayUri };
-
 		// Start the downstream APIs (Customers, Products & Inventory)
 		_customersApi = RestAPIs.CustomersApi.Create();
 		_productsApi = RestAPIs.ProductsApi.Create();
@@ -40,14 +35,11 @@ public abstract class KoalesceIntegrationTestBase : IAsyncLifetime
 	/// </summary>
 	protected async Task<WebApplication> StartWebApplicationAsync(string configFile, Action<WebApplicationBuilder> configureServices)
 	{
-		IConfiguration configuration = new ConfigurationBuilder()
-			.SetBasePath(Directory.GetCurrentDirectory())
-			.AddJsonFile(configFile, optional: false, reloadOnChange: false)
-			.Build();
+		using var settings = new MemoryStream(Encoding.UTF8.GetBytes(ReadSettings(configFile)));
 
 		WebApplicationBuilder builder = WebApplication.CreateBuilder();
-		builder.WebHost.UseKestrel().UseUrls(_gatewayUri.AbsoluteUri);
-		builder.Configuration.AddConfiguration(configuration);
+		builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
+		builder.Configuration.AddJsonStream(settings);
 
 		configureServices(builder); // Allow subclasses to register their own services
 
@@ -55,18 +47,21 @@ public abstract class KoalesceIntegrationTestBase : IAsyncLifetime
 		app.UseKoalesce();
 
 		await app.StartAsync();
+		_httpClient = new HttpClient { BaseAddress = new Uri(GetUrl(app)) };
 		return app;
 	}
 
 	/// <summary>
-	/// Gets an available network port dynamically.
+	/// Reads a settings file and replaces the API host names with their running addresses.
 	/// </summary>
-	protected static int GetAvailablePort()
-	{
-		using var tcpListener = new TcpListener(IPAddress.Loopback, 0);
-		tcpListener.Start();
-		int port = ((IPEndPoint)tcpListener.LocalEndpoint).Port;
-		tcpListener.Stop();
-		return port;
-	}
+	protected string ReadSettings(string configFile) =>
+		File.ReadAllText(configFile)
+			.Replace("http://customers-api", GetUrl(_customersApi!))
+			.Replace("http://products-api", GetUrl(_productsApi!))
+			.Replace("http://inventory-api", GetUrl(_inventoryApi!));
+
+	/// <summary>
+	/// Returns the address of a running API.
+	/// </summary>
+	protected static string GetUrl(WebApplication api) => api.Urls.First();
 }

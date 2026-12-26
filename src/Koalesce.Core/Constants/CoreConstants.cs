@@ -1,5 +1,8 @@
 ﻿namespace Koalesce.Core.Constants;
 
+/// <summary>
+/// Defaults and validation messages of the core options.
+/// </summary>
 public static class CoreConstants
 {
 	public const string KoalesceClient = "KoalesceClient";
@@ -32,9 +35,6 @@ public static class CoreConstants
 
 	public const string SourceMustHaveUrlOrFilePath =
 		"Source at index {0} must have either Url or FilePath specified, but not both.";
-
-	public const string SourceFilePathNotFound =
-		"Source at index {0} has FilePath '{1}' that does not exist.";
 
 	public const string DuplicateSourceFound =
 		"Duplicate source '{0}' found at indices [{1}]. Each source must be unique.";

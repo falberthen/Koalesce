@@ -836,4 +836,25 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 	}
 
 	#endregion
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData("")]
+	[InlineData(" ")]
+	public void Koalesce_WhenOptionalSourceSettingsAreBlank_ShouldTreatThemAsNotSet(string? blank)
+	{
+		// Arrange
+		var source = new ApiSource { Url = "http://localhost:8001/swagger.json" };
+
+		// Act
+		source.FilePath = blank;
+		source.VirtualPrefix = blank;
+		source.PrefixTagsWith = blank;
+
+		// Assert
+		Assert.Null(source.FilePath);
+		Assert.Null(source.VirtualPrefix);
+		Assert.Null(source.PrefixTagsWith);
+		new CoreOptions { Sources = [source] }.Validate();
+	}
 }

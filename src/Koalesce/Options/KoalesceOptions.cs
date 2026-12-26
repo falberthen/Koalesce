@@ -20,24 +20,15 @@ public class KoalesceOptions : CoreOptions
 	/// </summary>
 	public string? ApiGatewayBaseUrl { get; set; } = default!;
 
+	/// <summary>
+	/// Validates the core settings and the gateway URL.
+	/// </summary>
 	public override IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
 	{
-		// Core validation
 		foreach (var result in base.Validate(validationContext))
 			yield return result;
 
-		// Validate Gateway URL format if provided
-		if (!string.IsNullOrWhiteSpace(ApiGatewayBaseUrl))
-		{
-			bool isUriValid = Uri.TryCreate(ApiGatewayBaseUrl, UriKind.Absolute, out Uri? uriResult)
-				&& (uriResult.Scheme == Uri.UriSchemeHttp || uriResult.Scheme == Uri.UriSchemeHttps);
-
-			if (!isUriValid)
-			{
-				yield return new ValidationResult(
-					KoalesceConstants.ApiGatewayBaseUrlValidationError,
-					[nameof(ApiGatewayBaseUrl)]);
-			}
-		}
+		if (!string.IsNullOrWhiteSpace(ApiGatewayBaseUrl) && !IsHttpUrl(ApiGatewayBaseUrl))
+			yield return Error(KoalesceConstants.ApiGatewayBaseUrlValidationError, nameof(ApiGatewayBaseUrl));
 	}
 }

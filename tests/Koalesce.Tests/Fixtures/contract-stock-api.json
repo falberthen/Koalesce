@@ -1,0 +1,277 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Stock API",
+    "version": "v1"
+  },
+  "paths": {
+    "/api/items": {
+      "get": {
+        "operationId": "getItems",
+        "summary": "Get Items",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Item",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Code"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/NewItem"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Created"
+          }
+        }
+      }
+    },
+    "/api/nodes": {
+      "get": {
+        "operationId": "getNodes",
+        "summary": "Get Nodes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Node"
+                }
+              }
+            },
+            "links": {
+              "byId": {
+                "operationId": "getItems"
+              },
+              "byRef": {
+                "operationRef": "#/paths/~1api~1items/get"
+              },
+              "shared": {
+                "$ref": "#/components/links/Items"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "summary": "Get Events",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemEvent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prices": {
+      "get": {
+        "summary": "Get Prices",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "price": {
+                      "$ref": "#/components/schemas/Price"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/payments": {
+      "get": {
+        "summary": "Get Payments",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Item": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "example": {
+            "$ref": "#/components/schemas/Category"
+          }
+        },
+        "example": {
+          "$ref": "#/components/schemas/Category"
+        }
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          }
+        }
+      },
+      "Node": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "$ref": "#/components/schemas/Node"
+          }
+        }
+      },
+      "Price": {
+        "type": "integer",
+        "nullable": true
+      },
+      "ItemEvent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ItemCreated"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "created": "#/components/schemas/ItemCreated"
+          }
+        }
+      },
+      "ItemCreated": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "code": {
+            "type": "integer"
+          }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          }
+        },
+        "discriminator": {
+          "propertyName": "method"
+        }
+      },
+      "Card": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Payment"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              }
+            }
+          }
+        ]
+      },
+      "CreditCard": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Card"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "Code": {
+        "name": "code",
+        "in": "query",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "requestBodies": {
+      "NewItem": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Category"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Created": {
+        "description": "OK",
+        "headers": {
+          "X-Price": {
+            "schema": {
+              "$ref": "#/components/schemas/Price"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "oauth": {
+        "type": "oauth2",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://stock.test/token",
+            "scopes": {}
+          }
+        }
+      }
+    },
+    "links": {
+      "Items": {
+        "operationId": "getItems"
+      }
+    }
+  },
+  "security": [
+    {
+      "oauth": []
+    }
+  ]
+}

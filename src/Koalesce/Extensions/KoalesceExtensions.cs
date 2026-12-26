@@ -58,12 +58,7 @@ public static class KoalesceExtensions
 		services.TryAddSingleton<OpenApiPathMerger>();
 		services.TryAddSingleton<OpenApiDocumentFinalizer>();
 
-		// Conflict resolution services
-		services.TryAddSingleton<IConflictResolutionStrategy, DefaultConflictResolutionStrategy>();
-		services.TryAddSingleton<SchemaReferenceWalker>();
-		services.TryAddSingleton<SchemaRenamer>();
-		services.TryAddSingleton<SchemaConflictCoordinator>();
-		services.TryAddSingleton<SecuritySchemeConflictCoordinator>();
+		services.TryAddSingleton<ComponentConflictResolver>();
 
 		// Configure HttpClient for fetching API specs
 		var httpTimeout = koalesceSection.GetValue<int?>(nameof(CoreOptions.HttpTimeoutSeconds))
