@@ -27,13 +27,6 @@ internal static class ValidationPath
 		=> Source(index, nameof(ApiSource.Url));
 
 	/// <summary>
-	/// Builds a path for the FilePath property of a source.
-	/// Example: "Sources[0].FilePath"
-	/// </summary>
-	public static string SourceFilePath(int index)
-		=> Source(index, nameof(ApiSource.FilePath));
-
-	/// <summary>
 	/// Builds a path for an ExcludePath at specific indices.
 	/// Example: "Sources[0].ExcludePaths[1]"
 	/// </summary>

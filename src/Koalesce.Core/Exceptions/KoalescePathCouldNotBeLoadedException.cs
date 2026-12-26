@@ -12,16 +12,25 @@ public class KoalescePathCouldNotBeLoadedException : Exception
 	/// </summary>
 	public string? SourceUrl { get; }
 
+	/// <summary>
+	/// Initializes the exception with the default message.
+	/// </summary>
 	public KoalescePathCouldNotBeLoadedException()
 		: base("One or more API sources could not be loaded.")
 	{
 	}
 
+	/// <summary>
+	/// Initializes the exception with a message.
+	/// </summary>
 	public KoalescePathCouldNotBeLoadedException(string message)
 		: base(message)
 	{
 	}
 
+	/// <summary>
+	/// Initializes the exception with a message and the underlying error.
+	/// </summary>
 	public KoalescePathCouldNotBeLoadedException(string message, Exception innerException)
 		: base(message, innerException)
 	{

@@ -1,5 +1,8 @@
 ﻿namespace Koalesce.Core.Extensions;
 
+/// <summary>
+/// Extension methods for the core options.
+/// </summary>
 public static class CoreOptionsExtensions
 {
 	/// <summary>
