@@ -1,29 +1,29 @@
 /// <summary>
-/// Entry point and command handler setup for the Koalesce OpenAPI CLI tool.
+/// Defines the command line options and runs the merge.
 /// </summary>
 public static class KoalesceCliApp
 {
+	/// <summary>
+	/// Parses the arguments and runs the command.
+	/// </summary>
+	/// <returns>The process exit code.</returns>
 	public static async Task<int> RunAsync(string[] args)
 	{
 		Console.OutputEncoding = Encoding.UTF8;
 
-		// Show banner when no arguments provided
 		if (args.Length == 0)
-		{
 			KoalesceConsoleUI.PrintBanner();
-		}
 
-		RootCommand rootCommand = BuildRootCommand();
-
-		// Options
 		var outputOption = new Option<string>("--output", "-o")
 		{
-			Description = "Path to write the merged OpenAPI spec (e.g. apigateway.yaml)"
+			Description = "Path to write the merged OpenAPI spec (e.g. apigateway.yaml)",
+			Required = true
 		};
 
 		var configOption = new Option<string>("--config", "-c")
 		{
-			Description = "Path to the Koalesce configuration file"
+			Description = "Path to the Koalesce configuration file",
+			Required = true
 		};
 
 		var verboseOption = new Option<bool>("--verbose")
@@ -41,43 +41,17 @@ public static class KoalesceCliApp
 			Description = "Path to write the merge report (e.g. report.html, report.json)"
 		};
 
-		rootCommand.Options.Add(outputOption);
-		rootCommand.Options.Add(configOption);
-		rootCommand.Options.Add(verboseOption);
-		rootCommand.Options.Add(insecureOption);
-		rootCommand.Options.Add(reportOption);
-
-		// Setting handler
-		rootCommand.SetAction(async (parseResult, cancellationToken) =>
+		var rootCommand = new RootCommand("🐨 Koalesce CLI")
 		{
-			string? output = parseResult.GetValue(outputOption);
-			string? config = parseResult.GetValue(configOption);
-			bool verbose = parseResult.GetValue(verboseOption);
-			bool insecure = parseResult.GetValue(insecureOption);
-			string? report = parseResult.GetValue(reportOption);
+			outputOption, configOption, reportOption, insecureOption, verboseOption
+		};
 
-			if (string.IsNullOrWhiteSpace(output))
-			{
-				KoalesceConsoleUI.PrintError("--output (-o) is required");
-				return 1;
-			}
-
-			if (string.IsNullOrWhiteSpace(config))
-			{
-				KoalesceConsoleUI.PrintError("--config (-c) is required");
-				return 1;
-			}
-
-			var runner = new MergeCommandRunner(verbose, insecure);
-			return await runner.RunAsync(output, config, report);
-		});
+		rootCommand.SetAction((parseResult, _) =>
+			new MergeCommandRunner(parseResult.GetValue(verboseOption), parseResult.GetValue(insecureOption)).RunAsync(
+				parseResult.GetRequiredValue(outputOption),
+				parseResult.GetRequiredValue(configOption),
+				parseResult.GetValue(reportOption)));
 
 		return await rootCommand.Parse(args).InvokeAsync();
 	}
-
-	/// <summary>
-	/// Builds and returns the root command for the Koalesce CLI, including help text and usage examples.
-	/// </summary>
-	private static RootCommand BuildRootCommand() =>
-		new(KoalesceConsoleUI.GetRootCommandDescription());
 }
