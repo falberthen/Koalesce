@@ -27,7 +27,11 @@ internal class OpenApiDocumentMerger(
 
 		var sources = loads.Select(load => load.Source).OfType<LoadedSource>().ToList();
 		if (sources.Count == 0)
-			throw new KoalescePathCouldNotBeLoadedException("None of the configured API sources could be loaded.");
+		{
+			throw new KoalescePathCouldNotBeLoadedException(string.Join(Environment.NewLine,
+				results.Select(result => $"- {result.DisplayPath}: {result.ErrorMessage}")
+					.Prepend("None of the configured API sources could be loaded.")));
+		}
 
 		// Links are part of the components, so the operation ids must be final before comparing them.
 		OperationIdResolver.Resolve(sources);

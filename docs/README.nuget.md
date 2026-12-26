@@ -2,9 +2,7 @@
 
 ![Koalesce](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/koalesce_small.png)
 
-**One OpenAPI contract for all the APIs behind your .NET gateway.**
-
-Koalesce is an ASP.NET Core middleware that reads the OpenAPI specs of your services and serves them as a single document, with no file to maintain by hand.
+**Koalesce** is an open-source .NET library for merging and sanitizing OpenAPI specifications.
 
 ![.NET](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet) ![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -12,21 +10,27 @@ Koalesce is an ASP.NET Core middleware that reads the OpenAPI specs of your serv
 
 ---
 
-## 🧩 Why Koalesce
+## 🧩 The Problem
 
-Your gateway exposes one address, but each service behind it still has its own spec. Your frontend needs one contract, to browse in a single Swagger UI and to generate a single client with tools like Kiota or NSwag.
+Working with OpenAPI specifications? You're probably dealing with:
 
-Putting the specs together is harder than it looks. Services repeat paths, schema names and operation ids, and a careless merge gives you a contract that is valid but wrong.
+**Multiple APIs (Microservices)**
+- 🔀 Frontend teams juggling **multiple Swagger UIs** across services.
+- 📚 Scattered API documentation with no **unified view for consumers**.
+- 🛠️ Client SDK generation from **scattered, disconnected specs**.
+
+**Even a single API**
+- 🧹 Specs exposing **internal or admin endpoints** that shouldn't be public.
+- 🔄 Legacy specs stuck on **older OpenAPI versions** needing conversion.
+- 🏷️ Tags and paths that need **reorganization** before publishing.
+
+---
+
+## 💡 The Solution
+
+**Koalesce adapts to what you need:**
 
 ![Koalesce](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/koalesce_diagram.png)
-
-For example, when Catalog and Inventory both define a different `Product`:
-
-| Service | Original | Merged |
-|---|---|---|
-| Catalog | `/api/products` → `Product` | `/catalog/api/products` → `CatalogProduct` |
-| Inventory | `/api/products` → `Product` | `/inventory/api/products` → `InventoryProduct` |
-| Both | `ProblemDetails` *(identical)* | `ProblemDetails` *(kept once)* |
 
 ---
 
@@ -34,38 +38,74 @@ For example, when Catalog and Inventory both define a different `Product`:
 
 ### 1️⃣ Install
 
+Install it based on how you want to use Koalesce.
+
 ```sh
+# Koalesce as an ASP.NET Core Middleware (for applications)
 dotnet add package Koalesce --prerelease
+```
+
+```bash
+# Koalesce as a CLI standalone tool
+dotnet tool install --global Koalesce.CLI --prerelease
 ```
 
 ### 2️⃣ Configure
 
+#### Multiple APIs *(merge specs from URLs or files)*
 ```json
 // appsettings.json
 {
   "Koalesce": {
-    "Info": { "Title": "My 🐨Koalesced API" },
+    "OpenApiVersion": "3.1.0",
+    "Info": {
+      "Title": "My 🐨Koalesced API",
+      "Description": "Unified API aggregating multiple services"
+    },
     "Sources": [
       {
-        "Url": "https://localhost:8001/swagger/v1/swagger.json",
+        "Url": "https://localhost:8002/swagger/v1/swagger.json",
         "VirtualPrefix": "/catalog",
-        "ExcludePaths": ["/internal/*"]
+        "PrefixTagsWith": "Products",
+        "ExcludePaths": ["/internal/*", "*/admin/*"]
       },
       {
-        "Url": "https://localhost:8002/swagger/v1/swagger.json",
-        "VirtualPrefix": "/inventory"
+        "Url": "https://localhost:8003/swagger/v1/swagger.json",
+        "VirtualPrefix": "/inventory",
+        "PrefixTagsWith": "Inventory"
       }
-    ],
-    "MergedEndpoint": "/swagger/v1/apigateway.yaml",
-    "ApiGatewayBaseUrl": "https://localhost:5000"
+    ],    
+    "MergedEndpoint": "/swagger/v1/apigateway.yaml" // ignored when using CLI
   }
 }
 ```
 
-> `VirtualPrefix` must match the route prefix that your gateway forwards to each service.
+> 💡 When you use a gateway, `VirtualPrefix` must match the route prefix that it forwards to each service.
 
-### 3️⃣ Run
+#### Single API *(sanitize, filter, convert)*
+```json
+{
+  "Koalesce": {
+    "OpenApiVersion": "3.1.0", // convert from any version to OpenAPI 3.1
+    "Info": {
+      "Title": "My Public API",
+      "Description": "Clean, public-facing API specification"
+    },
+    "Sources": [
+      {
+        "Url": "https://localhost:8002/swagger/v1/swagger.json",
+        "ExcludePaths": ["/internal/*", "*/admin/*", "/debug/*"],
+        "PrefixTagsWith": "v2"
+      }
+    ],
+    "MergedEndpoint": "/swagger/v1/public-api.yaml" // the processed spec endpoint
+  }
+}
+```
 
+### 3️⃣ Run it!
+
+#### Option A: Middleware (ASP.NET Core)
 ```csharp
 // Program.cs
 builder.Services.AddKoalesce(builder.Configuration);
@@ -74,54 +114,118 @@ var app = builder.Build();
 app.UseKoalesce(); // before the gateway middleware
 ```
 
-The merged spec is now at `/swagger/v1/apigateway.yaml`. Point Swagger UI, Scalar or your client generator to it:
+![Koalesce Swagger Screenshot](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_Swagger.png)
 
-```sh
-kiota generate -l TypeScript -c ApiClient -d https://localhost:5000/swagger/v1/apigateway.yaml -o ./client
+#### Option B: Using the CLI Tool
+```bash
+  koalesce -c .\settings.json -o .\Output\mergedspec.yaml --report .\Output\report.html
 ```
 
-![Swagger UI with the merged spec](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_Swagger.png)
+![Koalesce CLI Screenshot](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_CLI_Sample.png)
 
-See the [samples](https://github.com/falberthen/Koalesce/tree/master/samples) for complete gateways with **Ocelot** and **YARP**.
-
----
-
-## ✨ What It Does
-
-- **Resolves conflicts:** Components with the same name are kept once when identical, and renamed when different. All references follow. [See the rules](https://github.com/falberthen/Koalesce/blob/master/docs/CONFLICT-RESOLUTION.md).
-- **Hides internal endpoints:** `ExcludePaths` removes paths, with wildcards, and the schemas that only they use.
-- **Organizes tags:** `PrefixTagsWith` groups the operations of each service.
-- **Mixes versions and formats:** Reads OpenAPI 2.0, 3.0, 3.1 and 3.2 in JSON or YAML, and writes the version you choose.
-- **Tolerates failures:** A service that is down is skipped with a warning. Set `FailOnServiceLoadError` to fail instead.
-- **Shows what changed:** `MergeReportEndpoint` serves a report of everything that was renamed, deduplicated or removed.
-
-![Merge report](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_Report.png)
+💡 The CLI processes OpenAPI specifications directly into a file on disk without requiring a host application.
 
 ---
 
-## 🔧 Other Ways to Use It
+### Merge Report
 
-- **Without a host application:** [Koalesce.CLI](https://github.com/falberthen/Koalesce/blob/master/docs/cli/README.nuget.md) writes the merged spec to a file. Use it in CI/CD, or when your gateway is not .NET.
-- **With a single API:** The same options filter, clean up and convert one spec before you publish it. [See an example](https://github.com/falberthen/Koalesce/blob/master/docs/CONFIGURATION.md#using-koalesce-with-a-single-source).
+Koalesce generates a structured report summarizing everything that happened during the merge.
+Available as a formatted `HTML` page, or `JSON` based on the file path and extension **you defined**.
+
+- **Middleware:** set `MergeReportEndpoint` (e.g., `/merge-report.html`, `/api/report.json`) to serve the report.
+- **CLI:** use `--report <path>` to export the report to disk (e.g., `--report ./output/report.html`).
+
+![Koalesce Report Screenshot](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_Report.png)
+
+---
+
+## 📐 How It Works
+
+**1. Load Sources** 
+- Read from URLs (`https://api.com/swagger.json`) or local files (`./path/localspec.yaml`). 
+- Supports OpenAPI 2.0, 3.0.x, 3.1.x, 3.2.x in JSON and YAML formats.
+
+**2. Transform**  
+- Exclude endpoints with wildcard patterns (`ExcludePaths`).
+- Prefix tags for better grouping (`PrefixTagsWith`).
+- Convert between OpenAPI versions and output formats.
+
+**3. Merge** *(when 2+ sources are provided)*
+- Path conflicts are handled by your choice: *VirtualPrefix*, *First Wins*, or *Fail-Fast*. 
+- Schemas with the same name are kept once when identical, and auto-renamed when different (e.g., `Inventory.Product` → `InventoryProduct`).
+
+**4. Output**  
+- A single, clean OpenAPI spec (JSON or YAML), targeting any version, ready for Swagger UI, Scalar, Kiota, or NSwag.
+
+---
+
+### 🌞 Where Koalesce Shines
+
+#### Multiple APIs *(merge specs from URLs or files)* → Unified Spec
+- ✅ **Gateway/BFF contract aggregation**: Merge multiple API specs into the single one that a gateway or BFF layer needs to expose, without hand-writing aggregation logic.
+- ✅ **Developer Portals**: Publish a single API reference for partners without exposing internal service boundaries.
+- ✅ **Client SDK Generation**: Generate one SDK from the unified spec (Kiota, NSwag, AutoRest) instead of managing multiple clients.
+- ✅ **Mixed OpenAPI Versions**: Merge specs from different OpenAPI versions (2.0, 3.0.x, 3.1.x) into one normalized output.
+
+#### Single API → Curate Your Spec
+- ✅ **Public API Publishing**: Strip internal, admin, or debug endpoints before sharing specs externally.
+- ✅ **Version Conversion**: Convert a legacy Swagger 2.0 spec to OpenAPI 3.1 with a single configuration.
+- ✅ **Spec Cleanup**: Remove unused schemas, reorganize tags, and filter paths — all through the same pipeline.
+
+#### Both
+- ✅ **CI/CD Validation**: Validate and process API contracts in your pipeline using strict mode.
+
+> 💡 **Tip:** For internal service-to-service communication, prefer direct service calls with dedicated clients per service to avoid tight coupling and unnecessary Gateway overhead.
+
+---
+
+### 🧠 Design Philosophy
+
+**Koalesce** balances **Developer Experience** with architectural governance:
+
+- **Resilient by Default:** Skips unreachable services and duplicate paths with warnings.
+- **Strict by Choice:** Can be configured to fail on unreachable services or route collisions — useful for CI/CD pipelines or while developing.
+
+**Koalesce** respects **your APIs as the *source of truth***, mutating only when necessary or convenient:
+
+- **Preserve First:** Original paths, descriptions, operations, and responses remain unchanged.
+- **Mutate When Required:** Automatically resolves conflicts (e.g., schema name collisions: Product → CustomersProduct vs InventoryProduct).
+- **Mutate When Convenient:** Optional features like `PrefixTagsWith`, `VirtualPrefix`, `ExcludePaths` enhance organization and visibility.
+- **Predictable:** Same inputs always produce the same output.
 
 ---
 
 ## 🚧 Limitations
 
-- `webhooks` are not merged. They describe calls that a service makes, not routes of your gateway.
+- `webhooks` are not merged. They describe calls that a service makes, not routes of your APIs.
 - A `$ref` must point to `#/components`. References to other parts of a document, such as `#/paths`, are not supported.
 
 ---
 
-## 📖 Documentation
+## 📜 Important Links
 
-- [Configuration](https://github.com/falberthen/Koalesce/blob/master/docs/CONFIGURATION.md)
-- [Conflict resolution](https://github.com/falberthen/Koalesce/blob/master/docs/CONFLICT-RESOLUTION.md)
-- [Changelog](https://github.com/falberthen/Koalesce/blob/master/docs/CHANGELOG.md)
-- [Contributing](https://github.com/falberthen/Koalesce/blob/master/docs/CONTRIBUTING.md) and [issues](https://github.com/falberthen/Koalesce/issues)
+- 📖Configuration and advanced usage
+  - [Koalesce Configuration Reference](https://github.com/falberthen/Koalesce/blob/master/docs/CONFIGURATION.md)
+  - [Koalesce CLI Arguments Reference](https://github.com/falberthen/Koalesce/blob/master/docs/cli/CLI-ARGUMENTS.md)
+  - [Conflict Resolution Strategies](https://github.com/falberthen/Koalesce/blob/master/docs/CONFLICT-RESOLUTION.md)
+- 📖 Changelogs
+  - [Koalesce Changelog](https://github.com/falberthen/Koalesce/blob/master/docs/CHANGELOG.md)
+  - [Koalesce.CLI Changelog](https://github.com/falberthen/Koalesce/tree/master/docs/cli/CHANGELOG.md)
+  
+---
+
+## 📧 Support & Contributing
+
+- **Issues**: Report bugs or request features via [GitHub Issues](https://github.com/falberthen/Koalesce/issues).
+- **Contributing**: Contributions are welcome! Please read [CONTRIBUTING.md](https://github.com/falberthen/Koalesce/tree/master/docs/CONTRIBUTING.md) before submitting PRs.
+- **Sample Projects**: Check out [Koalesce.Samples](https://github.com/falberthen/Koalesce/tree/master/samples) for complete gateways with **Ocelot** and **YARP**.
 
 ---
 
-Koalesce is licensed under the [MIT License](https://github.com/falberthen/Koalesce/blob/master/LICENSE).
+## 📝 License
 
-> ⚠️ **Migration:** The packages `Koalesce.OpenAPI` and `Koalesce.OpenAPI.CLI` are deprecated. Please migrate to `Koalesce` and `Koalesce.CLI`.
+Koalesce is licensed under the [**MIT License**](https://github.com/falberthen/Koalesce/blob/master/LICENSE).
+
+---
+
+> ⚠️ **Migration:** The packages `Koalesce.OpenAPI` and `Koalesce.OpenAPI.CLI` are now deprecated. Please migrate to `Koalesce` and `Koalesce.CLI`.

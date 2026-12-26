@@ -1,124 +1,154 @@
 ﻿namespace Koalesce.CLI.Runners;
 
 /// <summary>
-/// Executes the OpenAPI merge operation using the provided configuration.
+/// Merges the sources of a configuration file and writes the result to disk.
 /// </summary>
-public class MergeCommandRunner
+public class MergeCommandRunner(bool verbose, bool insecure)
 {
-	private readonly bool _verbose;
-	private readonly bool _insecure;
-
-	public MergeCommandRunner(bool verbose, bool insecure = false)
-	{
-		_verbose = verbose;
-		_insecure = insecure;
-	}
+	private const int ConfigurationError = 1;
+	private const int SourceError = 2;
+	private const int FileError = 3;
+	private const int UnexpectedError = 99;
 
 	/// <summary>
-	/// Runs the OpenAPI merge process and writes the result to the specified output path.
+	/// Runs the merge and writes the merged specification and the optional report.
 	/// </summary>
-	/// <param name="outputPath">The file path where the merged OpenAPI specification will be saved.</param>
-	/// <param name="configPath">The path to the configuration file (e.g., appsettings.json) containing Koalesce settings.</param>
-	/// <returns>The exit code indicating success (0) or failure (non-zero).</returns>
+	/// <param name="outputPath">Path of the merged specification.</param>
+	/// <param name="configPath">Path of the configuration file.</param>
+	/// <param name="reportPath">Optional path of the merge report.</param>
+	/// <returns>The process exit code.</returns>
 	public async Task<int> RunAsync(string outputPath, string configPath, string? reportPath = null)
 	{
+		KoalesceConsoleUI.PrintBanner();
+
+		if (insecure)
+			KoalesceConsoleUI.PrintWarning("SSL certificate validation is disabled (--insecure)");
+
 		try
 		{
-			KoalesceConsoleUI.PrintBanner();
-
-			if (_insecure)
-				KoalesceConsoleUI.PrintWarning("SSL certificate validation is disabled (--insecure)");
-
 			configPath = Path.GetFullPath(configPath);
 			outputPath = Path.GetFullPath(outputPath);
-			reportPath = reportPath is not null ? Path.GetFullPath(reportPath) : null;
 
 			if (!File.Exists(configPath))
-			{
-				KoalesceConsoleUI.PrintMissingConfigError(configPath);
-				return 1;
-			}
+				return Fail(ConfigurationError, "Configuration Error", $"Configuration file not found: {configPath}");
 
-			// Load configuration and set up DI
-			var configuration = new ConfigurationBuilder()
-				.AddJsonFile(configPath, optional: false)
-				.AddEnvironmentVariables()
-				.Build();
-
-			var services = new ServiceCollection();
-
-			services.AddLogging(builder =>
-			{
-				if (_verbose)
-				{
-					builder.AddConsole();
-					builder.SetMinimumLevel(LogLevel.Information);
-				}
-				else
-				{
-					// Suppress ALL logs in non-verbose mode - errors shown via CLI output only
-					builder.SetMinimumLevel(LogLevel.None);
-				}
-			});
-
-			services.AddSingleton<IMergedSpecificationWriter, MergedSpecificationWriter>();
-			services.AddKoalesce(configuration, configureHttpClient: _insecure ? ConfigureInsecureHttpClient : null);
-
-			using var provider = services.BuildServiceProvider();
+			string configDirectory = Path.GetDirectoryName(configPath)!;
+			await using var provider = BuildServices(configPath, configDirectory);
 			var mergeService = provider.GetRequiredService<IKoalesceMergeService>();
-			var writer = provider.GetRequiredService<IMergedSpecificationWriter>();
 
-			// Merge specifications and get results with load status
-			var result = await mergeService.MergeSpecificationsAsync(outputPath);
+			var result = verbose
+				? await mergeService.MergeSpecificationsAsync(outputPath)
+				: await KoalesceConsoleUI.ShowProgressAsync(
+					"Merging OpenAPI specifications...", () => mergeService.MergeSpecificationsAsync(outputPath));
 
-			// Print source list with load status indicators
-			KoalesceConsoleUI.PrintSourceResults(result.SourceResults);
+			var report = WithRelativePaths(result.Report!, configDirectory);
+			KoalesceConsoleUI.PrintSources(report.Sources);
+			KoalesceConsoleUI.PrintSummary(report);
 
-			// Write merged specification to output path
-			await writer.WriteMergeAsync(outputPath, result.SerializedDocument);
+			await OutputWriter.WriteAsync(outputPath, result.SerializedDocument);
+			KoalesceConsoleUI.PrintSuccess("Koalesced specification", outputPath);
 
-			// Optionally write a report with details about the merge process
-			await writer.WriteReportAsync(reportPath, result.Report);
+			if (!string.IsNullOrWhiteSpace(reportPath))
+			{
+				reportPath = Path.GetFullPath(reportPath);
+				await OutputWriter.WriteReportAsync(reportPath, report);
+				KoalesceConsoleUI.PrintSuccess("Merge report", reportPath);
+			}
 
 			KoalesceConsoleUI.PrintBlankLine();
 			return 0;
 		}
-		catch (KoalesceConfigurationNotFoundException)
+		catch (OptionsValidationException ex)
 		{
-			KoalesceConsoleUI.PrintError("Configuration Error", "Koalesce section not found in configuration file.");
-			return 1;
+			return Fail(ConfigurationError, "Configuration Error", string.Join(Environment.NewLine, ex.Failures));
 		}
-		catch (KoalesceInvalidConfigurationValuesException ex)
+		catch (Exception ex) when (ex is KoalesceConfigurationNotFoundException
+			or KoalesceIdenticalPathFoundException or NotSupportedException)
 		{
-			KoalesceConsoleUI.PrintError("Configuration Error", ex.Message);
-			return 1;
+			return Fail(ConfigurationError, "Configuration Error", ex.Message);
 		}
-		catch (HttpRequestException ex)
+		catch (InvalidDataException ex)
 		{
-			KoalesceConsoleUI.PrintError("Network Error", $"Failed to fetch API specification: {ex.Message}");
-			return 2;
+			// The parser error tells the line of the invalid JSON.
+			return Fail(ConfigurationError, "Configuration Error", $"{ex.Message} {ex.GetBaseException().Message}");
 		}
-		catch (IOException ex)
+		catch (KoalescePathCouldNotBeLoadedException ex)
 		{
-			KoalesceConsoleUI.PrintError("File Error", ex.Message);
-			return 3;
+			return Fail(SourceError, "Source Error", ex.Message);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			return Fail(FileError, "File Error", ex.Message);
 		}
 		catch (Exception ex)
 		{
-			// Never show stack traces in CLI - only the error message
-			KoalesceConsoleUI.PrintError("Unexpected Error", ex.Message);
-			return 99;
+			return Fail(UnexpectedError, "Unexpected Error", ex.Message);
 		}
 	}
 
 	/// <summary>
-	/// Configures the HttpClient to skip SSL certificate validation.
+	/// Registers Koalesce with the settings of the configuration file.
 	/// </summary>
-	private static void ConfigureInsecureHttpClient(IHttpClientBuilder builder)
+	private ServiceProvider BuildServices(string configPath, string configDirectory)
 	{
+		var configuration = new ConfigurationBuilder()
+			.AddJsonFile(configPath, optional: false)
+			.AddEnvironmentVariables()
+			.Build();
+
+		var services = new ServiceCollection();
+
+		services.AddLogging(builder =>
+		{
+			builder.SetMinimumLevel(verbose ? LogLevel.Information : LogLevel.None);
+
+			if (verbose)
+				builder.AddConsole();
+		});
+
+		services.AddKoalesce(
+			configuration,
+			options => ResolveFilePaths(options, configDirectory),
+			insecure ? ConfigureInsecureHttpClient : null);
+
+		return services.BuildServiceProvider();
+	}
+
+	/// <summary>
+	/// Makes the file paths of the sources relative to the folder of the configuration file.
+	/// </summary>
+	private static void ResolveFilePaths(KoalesceOptions options, string configDirectory)
+	{
+		foreach (var source in options.Sources ?? [])
+		{
+			if (source.FilePath is not null)
+				source.FilePath = Path.GetFullPath(source.FilePath, configDirectory);
+		}
+	}
+
+	/// <summary>
+	/// Shows the file paths of the report relative to the configuration file.
+	/// </summary>
+	private static MergeReport WithRelativePaths(MergeReport report, string configDirectory) => report with
+	{
+		Sources = report.Sources
+			.ConvertAll(source => Path.IsPathFullyQualified(source.Path)
+				? source with { Path = Path.GetRelativePath(configDirectory, source.Path) }
+				: source)
+	};
+
+	/// <summary>
+	/// Skips the validation of SSL certificates.
+	/// </summary>
+	private static void ConfigureInsecureHttpClient(IHttpClientBuilder builder) =>
 		builder.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 		{
 			ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
 		});
+
+	private static int Fail(int exitCode, string category, string message)
+	{
+		KoalesceConsoleUI.PrintError(category, message);
+		return exitCode;
 	}
 }
