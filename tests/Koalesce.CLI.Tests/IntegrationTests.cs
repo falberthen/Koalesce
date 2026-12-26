@@ -99,6 +99,53 @@ public class CliStandaloneTests
 	}
 
 	[Fact]
+	public async Task KoalesceForOpenAPICLI_WhenFilePathIsRelative_ShouldLoadItFromTheConfigFolder()
+	{
+		var directory = Directory.CreateTempSubdirectory("koalesce-cli-");
+
+		try
+		{
+			var configPath = Path.Combine(directory.FullName, "config.json");
+			var outputPath = Path.Combine(directory.FullName, "output", "merged.json");
+			var reportPath = Path.Combine(directory.FullName, "report", "report.htm");
+
+			await File.WriteAllTextAsync(Path.Combine(directory.FullName, "orders.json"),
+				"""{ "openapi": "3.0.1", "info": { "title": "Orders", "version": "v1" }, "paths": { "/api/orders": { "get": { "responses": { "200": { "description": "OK" } } } } } }""");
+			await File.WriteAllTextAsync(configPath,
+				"""{ "Koalesce": { "Sources": [ { "FilePath": "./orders.json" }, { "FilePath": "missing.json" } ] } }""");
+
+			var result = await CliTestHelpers.RunKoalesceCliAsync(
+				configPath, outputPath, Path.GetTempPath(), "--report", reportPath);
+
+			Assert.True(result.ExitCode == 0, result.Output);
+			Assert.Contains("File not found", result.Output);
+			Assert.Contains("/api/orders", await File.ReadAllTextAsync(outputPath));
+			Assert.StartsWith("<!doctype html>", await File.ReadAllTextAsync(reportPath), StringComparison.OrdinalIgnoreCase);
+		}
+		finally
+		{
+			directory.Delete(recursive: true);
+		}
+	}
+
+	[Theory]
+	[InlineData("""{ "Koalesce": { "Sources": [""", 1, "Configuration Error")]
+	[InlineData("""{ "Koalesce": { "Sources": [] } }""", 1, "At least one source")]
+	[InlineData("""{ "Koalesce": { "Sources": [ { "FilePath": "missing.json" } ] } }""", 2, "missing.json: File not found")]
+	public async Task KoalesceForOpenAPICLI_WhenMergeFails_ShouldReturnTheExitCodeOfTheError(
+		string config, int expectedExitCode, string expectedMessage)
+	{
+		var configPath = Path.Combine(Path.GetTempPath(), $"koalesce-cli-config-{Guid.NewGuid()}.json");
+		await File.WriteAllTextAsync(configPath, config);
+
+		var result = await CliTestHelpers.RunKoalesceCliAsync(configPath, _outputPath);
+		File.Delete(configPath);
+
+		Assert.Equal(expectedExitCode, result.ExitCode);
+		Assert.Contains(expectedMessage, result.Output);
+	}
+
+	[Fact]
 	public async Task KoalesceForOpenAPICLI_WhenRunWithVersionCommand_ShouldDisplayVersionAndExit()
 	{
 		var cliDllPath = CliTestHelpers.GetCliDllPath();
@@ -136,7 +183,7 @@ public class CliStandaloneTests
 internal static class CliTestHelpers
 {
 	public static async Task<(int ExitCode, string Output)> RunKoalesceCliAsync(
-		string configPath, string outputPath, string? workingDirectory = null)
+		string configPath, string outputPath, string? workingDirectory = null, params string[] extraArguments)
 	{
 		var cliDllPath = GetCliDllPath();
 		var psi = new ProcessStartInfo
@@ -153,6 +200,9 @@ internal static class CliTestHelpers
 			UseShellExecute = false,
 			CreateNoWindow = true,
 		};
+
+		foreach (var argument in extraArguments)
+			psi.ArgumentList.Add(argument);
 
 		if (workingDirectory != null)
 			psi.WorkingDirectory = workingDirectory;

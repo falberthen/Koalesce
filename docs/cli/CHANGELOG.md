@@ -6,6 +6,26 @@ All notable changes to **Koalesce.CLI** will be documented in this file.
 
 ---
 
+## [1.0.0-beta.11] - 2026-12-26
+
+### Fixed
+
+- **Relative paths**: A relative `FilePath` is now resolved from the folder of the configuration file. Previously, it was resolved from the folder where the tool is installed, and the file was not found.
+- **Report folder**: `--report` now creates its folder when it does not exist, as `--output` already does.
+- **Report format**: `--report` now writes HTML for the `.htm` extension. Previously, it wrote JSON.
+
+### Changed
+
+- New console interface: progress while merging, a table with the status of each source and the reason of a failure, and a summary of the merge.
+- Errors and warnings are written to the standard error stream, and colors are turned off when the output is redirected or `NO_COLOR` is set.
+- Updated `Koalesce` dependency to `1.0.0-beta.11`. See the [Koalesce changelog](https://github.com/falberthen/Koalesce/blob/master/docs/CHANGELOG.md), which has breaking changes.
+
+#### ⚠️ Breaking Changes
+
+- **Exit codes**: Invalid settings now return `1`, sources that cannot be loaded return `2`, and files that cannot be written return `3`. Previously, most of them returned `99`.
+
+---
+
 ## [1.0.0-beta.10] - 2026-02-24
 
 ### Changed

@@ -114,8 +114,15 @@ internal partial class OpenApiDefinitionLoader
 	/// <summary>
 	/// Returns the error message that is safe to show in the report.
 	/// </summary>
-	private static string GetErrorMessage(Exception ex) =>
-		ex is InvalidDataException ? ex.Message : "Failed to load or parse the OpenAPI document";
+	private static string GetErrorMessage(Exception ex) => ex switch
+	{
+		InvalidDataException => ex.Message,
+		FileNotFoundException or DirectoryNotFoundException => "File not found",
+		HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => "SSL connection failed",
+		HttpRequestException => "Connection failed",
+		TaskCanceledException => "Connection timed out",
+		_ => "Failed to load or parse the OpenAPI document"
+	};
 
 	/// <summary>
 	/// Matches the OpenAPI or Swagger version in JSON and YAML.

@@ -28,7 +28,7 @@ Each source must have **either** `Url` **or** `FilePath`:
 | Setting          | Type     | Required | Description |
 |------------------|----------|----------|-------------|
 | `Url`            | `string` |🔺 Either this or `FilePath` | Remote OpenAPI spec URL |
-| `FilePath`       | `string` | 🔺 Either this or `Url` | Local file path  |
+| `FilePath`       | `string` | 🔺 Either this or `Url` | Local file path. Relative paths start at the application folder, or at the configuration file folder in the CLI |
 | `VirtualPrefix`  | `string` | No | Prefix all paths *(enables better [conflict resolution](CONFLICT-RESOLUTION.md))* |
 | `ExcludePaths`   | `array`  | No | Paths to skip *(supports wildcards!)*  |
 | `PrefixTagsWith` | `string` | No | Prefix all tags from this source *(e.g., `"Payments"` → `"Payments - Users"`)* |
