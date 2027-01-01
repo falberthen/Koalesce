@@ -1,0 +1,3 @@
+# The cases are exact copies of public files.
+tests/Koalesce.Tests/Cases/*.json -text -diff linguist-vendored
+tests/Koalesce.Tests/Cases/*.yaml -text -diff linguist-vendored
