@@ -45,7 +45,7 @@ internal static class SpecificationWalker
 		{
 			if (isNameMap)
 				Visit(value, visit, section, isNameMap: false);
-			else if (!IsLiteral(key, value))
+			else if (!IsLiteral(key, value is JsonArray))
 				Visit(value, visit, key, NameMaps.Contains(key));
 		}
 	}
@@ -53,6 +53,10 @@ internal static class SpecificationWalker
 	/// <summary>
 	/// Indicates whether a value is user data, which cannot contain OpenAPI objects.
 	/// </summary>
-	private static bool IsLiteral(string key, JsonNode? value) =>
-		Literals.Contains(key) || key.StartsWith(OpenApiConstants.ExtensionFieldNamePrefix) || (key == OpenApiConstants.Examples && value is JsonArray);
+	public static bool IsLiteral(string key, bool isArray)
+	{
+		bool isExtension = key.StartsWith(OpenApiConstants.ExtensionFieldNamePrefix);
+		bool isExampleList = key == OpenApiConstants.Examples && isArray;
+		return isExtension || isExampleList || Literals.Contains(key);
+	}
 }

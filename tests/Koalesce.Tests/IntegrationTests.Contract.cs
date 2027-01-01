@@ -257,6 +257,33 @@ public partial class IntegrationTests
 	[Theory]
 	[InlineData(OpenApi30)]
 	[InlineData(OpenApi31)]
+	[InlineData(OpenApi32)]
+	public async Task Koalesce_WhenVersion31SourceUsesNullableKeyword_ShouldKeepItNullable(string version)
+	{
+		// Arrange & Act
+		var document = await GetContractDocumentAsync(options => options.OpenApiVersion = version);
+
+		// Assert
+		var delivery = document["components"]!["schemas"]!["Delivery"]!["properties"]!;
+		Assert.DoesNotContain("unrecognizedKeywords", document.ToJsonString());
+
+		if (version == OpenApi30)
+		{
+			Assert.True((bool?)delivery["note"]!["nullable"]);
+			Assert.True((bool?)delivery["window"]!["nullable"]);
+			Assert.Null(delivery["note"]!["precision"]);
+			return;
+		}
+
+		Assert.Contains("null", delivery["note"]!["type"]!.AsArray().Select(type => (string?)type));
+		Assert.Equal("#/components/schemas/Window", (string?)delivery["window"]!["anyOf"]![0]!["$ref"]);
+		Assert.Equal("null", (string?)delivery["window"]!["anyOf"]![1]!["type"]);
+		Assert.Equal(2, (int?)delivery["note"]!["precision"]);
+	}
+
+	[Theory]
+	[InlineData(OpenApi30)]
+	[InlineData(OpenApi31)]
 	public async Task Koalesce_WhenSchemaHasConstantValue_ShouldKeepItsType(string version)
 	{
 		// Arrange & Act
