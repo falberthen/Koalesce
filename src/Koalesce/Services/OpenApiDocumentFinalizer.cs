@@ -39,8 +39,8 @@ internal class OpenApiDocumentFinalizer(IOptions<KoalesceOptions> options, ILogg
 		string json = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);
 		var specification = JsonNode.Parse(json)!.AsObject();
 
-		var components = specification["components"];
-		specification.Remove("components");
+		var components = specification[OpenApiConstants.Components];
+		specification.Remove(OpenApiConstants.Components);
 
 		var referenced = new HashSet<ComponentKey>();
 		var pending = new Queue<ComponentKey>();
@@ -69,17 +69,17 @@ internal class OpenApiDocumentFinalizer(IOptions<KoalesceOptions> options, ILogg
 	/// </summary>
 	private static void RemoveOrphanedComponents(OpenApiComponents components, HashSet<ComponentKey> referenced)
 	{
-		RemoveOrphans(components.Schemas, ComponentKinds.Schemas);
-		RemoveOrphans(components.Responses, "responses");
-		RemoveOrphans(components.Parameters, "parameters");
-		RemoveOrphans(components.Examples, "examples");
-		RemoveOrphans(components.RequestBodies, "requestBodies");
-		RemoveOrphans(components.Headers, "headers");
-		RemoveOrphans(components.SecuritySchemes, ComponentKinds.SecuritySchemes);
-		RemoveOrphans(components.Links, ComponentKinds.Links);
-		RemoveOrphans(components.Callbacks, "callbacks");
-		RemoveOrphans(components.PathItems, "pathItems");
-		RemoveOrphans(components.MediaTypes, "mediaTypes");
+		RemoveOrphans(components.Schemas, OpenApiConstants.Schemas);
+		RemoveOrphans(components.Responses, OpenApiConstants.Responses);
+		RemoveOrphans(components.Parameters, OpenApiConstants.Parameters);
+		RemoveOrphans(components.Examples, OpenApiConstants.Examples);
+		RemoveOrphans(components.RequestBodies, OpenApiConstants.RequestBodies);
+		RemoveOrphans(components.Headers, OpenApiConstants.Headers);
+		RemoveOrphans(components.SecuritySchemes, OpenApiConstants.SecuritySchemes);
+		RemoveOrphans(components.Links, OpenApiConstants.Links);
+		RemoveOrphans(components.Callbacks, OpenApiConstants.Callbacks);
+		RemoveOrphans(components.PathItems, OpenApiConstants.PathItems);
+		RemoveOrphans(components.MediaTypes, OpenApiConstants.MediaTypes);
 
 		void RemoveOrphans<T>(IDictionary<string, T>? section, string kind)
 		{

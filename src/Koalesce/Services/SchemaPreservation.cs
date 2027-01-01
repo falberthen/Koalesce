@@ -18,14 +18,14 @@ internal static class SchemaPreservation
 
 		SpecificationWalker.Visit(specification, (obj, _) =>
 		{
-			if (obj["const"] is { } constant && constant.GetValueKind() != JsonValueKind.String)
+			if (obj[OpenApiConstants.Const] is { } constant && constant.GetValueKind() != JsonValueKind.String)
 			{
-				obj.Remove("const");
+				obj.Remove(OpenApiConstants.Const);
 				obj[ConstMark] = constant;
 				marked = true;
 			}
 
-			if (!obj.ContainsKey("type") && !obj.ContainsKey("$ref") && (IsTrue(obj["nullable"]) || IsTrue(obj["x-nullable"])))
+			if (!obj.ContainsKey(OpenApiConstants.Type) && !obj.ContainsKey(OpenApiConstants.DollarRef) && (IsTrue(obj[OpenApiConstants.Nullable]) || IsTrue(obj[OpenApiConstants.NullableExtension])))
 			{
 				obj[NullableMark] = true;
 				marked = true;
@@ -50,16 +50,16 @@ internal static class SchemaPreservation
 				if (version < OpenApiSpecVersion.OpenApi3_1)
 					schema.Enum = [constant];
 				else
-					AddKeyword(schema, "const", constant);
+					AddKeyword(schema, OpenApiConstants.Const, constant);
 			}
 
 			if (RemoveMark(schema, NullableMark) is null)
 				continue;
 
 			if (version == OpenApiSpecVersion.OpenApi2_0)
-				AddKeyword(schema, "x-nullable", true);
+				AddKeyword(schema, OpenApiConstants.NullableExtension, true);
 			else if (version == OpenApiSpecVersion.OpenApi3_0)
-				AddKeyword(schema, "nullable", true);
+				AddKeyword(schema, OpenApiConstants.Nullable, true);
 			else
 				AllowNull(schema);
 		}

@@ -10,19 +10,19 @@ internal static class DiscriminatorMappings
 	/// </summary>
 	public static void Expand(JsonObject specification)
 	{
-		var schemas = specification["components"]?[ComponentKinds.Schemas] as JsonObject ?? [];
+		var schemas = specification[OpenApiConstants.Components]?[OpenApiConstants.Schemas] as JsonObject ?? [];
 		var names = schemas.Where(schema => schema.Value is JsonObject)
 			.ToDictionary(schema => schema.Value!.AsObject(), schema => schema.Key);
 		var derived = schemas
-			.SelectMany(schema => GetReferencedSchemas(schema.Value, "allOf"), (schema, parent) => (Parent: parent, schema.Key))
+			.SelectMany(schema => GetReferencedSchemas(schema.Value, OpenApiConstants.AllOf), (schema, parent) => (Parent: parent, schema.Key))
 			.ToLookup(schema => schema.Parent, schema => schema.Key);
 
 		SpecificationWalker.Visit(specification, (obj, _) =>
 		{
-			if (obj["discriminator"] is not JsonObject discriminator)
+			if (obj[OpenApiConstants.Discriminator] is not JsonObject discriminator)
 				return;
 
-			var targets = GetReferencedSchemas(obj, "oneOf").Concat(GetReferencedSchemas(obj, "anyOf")).ToHashSet();
+			var targets = GetReferencedSchemas(obj, OpenApiConstants.OneOf).Concat(GetReferencedSchemas(obj, OpenApiConstants.AnyOf)).ToHashSet();
 			if (names.TryGetValue(obj, out string? name))
 				AddDerived(name, targets);
 
@@ -42,8 +42,8 @@ internal static class DiscriminatorMappings
 	/// </summary>
 	private static void AddMapping(JsonObject discriminator, string name)
 	{
-		if (discriminator["mapping"] is not JsonObject mapping)
-			discriminator["mapping"] = mapping = [];
+		if (discriminator[OpenApiConstants.Mapping] is not JsonObject mapping)
+			discriminator[OpenApiConstants.Mapping] = mapping = [];
 
 		string reference = ComponentReferences.SchemaPrefix + name;
 		if (!mapping.ContainsKey(name) && !mapping.Any(entry => ((string?)entry.Value)?.EndsWith(reference) == true))

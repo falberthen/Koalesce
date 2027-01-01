@@ -11,7 +11,8 @@ internal readonly record struct ComponentKey(string Kind, string Name);
 internal static class ComponentReferences
 {
 	private const string Prefix = "#/components/";
-	public const string SchemaPrefix = $"{Prefix}{ComponentKinds.Schemas}/";
+	private const string DefaultMapping = "defaultMapping";
+	public const string SchemaPrefix = $"{Prefix}{OpenApiConstants.Schemas}/";
 
 	/// <summary>
 	/// Calls <paramref name="visit"/> for each reference and points the reference to the returned name.
@@ -19,12 +20,12 @@ internal static class ComponentReferences
 	public static void Visit(JsonNode? node, Func<ComponentKey, string> visit) =>
 		SpecificationWalker.Visit(node, (obj, _) =>
 		{
-			RewriteValue(obj, "$ref", visit);
+			RewriteValue(obj, OpenApiConstants.DollarRef, visit);
 
-			if (obj["security"] is JsonArray requirements)
+			if (obj[OpenApiConstants.Security] is JsonArray requirements)
 				VisitSecurity(requirements, visit);
 
-			if (obj["discriminator"] is JsonObject discriminator)
+			if (obj[OpenApiConstants.Discriminator] is JsonObject discriminator)
 				VisitDiscriminator(discriminator, visit);
 		});
 
@@ -32,7 +33,7 @@ internal static class ComponentReferences
 	/// Returns the name of the schema that a node references, or null when it is not a schema reference.
 	/// </summary>
 	public static string? GetReferencedSchema(JsonNode? node) =>
-		node is JsonObject obj && obj["$ref"] is JsonValue value && value.TryGetValue(out string? reference)
+		node is JsonObject obj && obj[OpenApiConstants.DollarRef] is JsonValue value && value.TryGetValue(out string? reference)
 			&& reference.StartsWith(SchemaPrefix)
 			? Unescape(reference[SchemaPrefix.Length..])
 			: null;
@@ -43,7 +44,7 @@ internal static class ComponentReferences
 	private static void VisitSecurity(JsonArray requirements, Func<ComponentKey, string> visit)
 	{
 		foreach (var requirement in requirements.OfType<JsonObject>())
-			requirement.RenameKeys(name => visit(new ComponentKey(ComponentKinds.SecuritySchemes, name)));
+			requirement.RenameKeys(name => visit(new ComponentKey(OpenApiConstants.SecuritySchemes, name)));
 	}
 
 	/// <summary>
@@ -51,14 +52,14 @@ internal static class ComponentReferences
 	/// </summary>
 	private static void VisitDiscriminator(JsonObject discriminator, Func<ComponentKey, string> visit)
 	{
-		if (discriminator["mapping"] is JsonObject mapping)
+		if (discriminator[OpenApiConstants.Mapping] is JsonObject mapping)
 		{
 			foreach (var (value, _) in mapping.ToList())
 				RewriteValue(mapping, value, visit, NormalizeMapping);
 		}
 
-		if (discriminator.ContainsKey("defaultMapping"))
-			RewriteValue(discriminator, "defaultMapping", visit, NormalizeMapping);
+		if (discriminator.ContainsKey(DefaultMapping))
+			RewriteValue(discriminator, DefaultMapping, visit, NormalizeMapping);
 	}
 
 	/// <summary>
