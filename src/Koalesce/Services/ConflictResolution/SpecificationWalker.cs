@@ -8,15 +8,15 @@ internal static class SpecificationWalker
 	// The keys of these objects are user-defined names, not OpenAPI keywords.
 	private static readonly HashSet<string> NameMaps =
 	[
-		"paths", "webhooks", "content", "encoding",
-		"properties", "patternProperties", "dependentSchemas", "$defs", "definitions",
-		"schemas", "responses", "parameters", "examples", "requestBodies", "headers",
-		"securitySchemes", ComponentKinds.Links, "callbacks", "pathItems", "mediaTypes"
+		OpenApiConstants.Paths, OpenApiConstants.Webhooks, OpenApiConstants.Content, OpenApiConstants.Encoding,
+		OpenApiConstants.Properties, OpenApiConstants.PatternProperties, OpenApiConstants.DependentSchemas, OpenApiConstants.Defs, OpenApiConstants.Definitions,
+		OpenApiConstants.Schemas, OpenApiConstants.Responses, OpenApiConstants.Parameters, OpenApiConstants.Examples, OpenApiConstants.RequestBodies, OpenApiConstants.Headers,
+		OpenApiConstants.SecuritySchemes, OpenApiConstants.Links, OpenApiConstants.Callbacks, OpenApiConstants.PathItems, OpenApiConstants.MediaTypes
 	];
 
 	// These values hold user data that may only look like OpenAPI keywords.
 	private static readonly HashSet<string> Literals =
-		["example", "default", "enum", "const", "value", "security", "discriminator"];
+		[OpenApiConstants.Example, OpenApiConstants.Default, OpenApiConstants.Enum, OpenApiConstants.Const, OpenApiConstants.Value, OpenApiConstants.Security, OpenApiConstants.Discriminator];
 
 	/// <summary>
 	/// Calls <paramref name="visit"/> for each OpenAPI object, with the name of the section that contains it.
@@ -54,5 +54,5 @@ internal static class SpecificationWalker
 	/// Indicates whether a value is user data, which cannot contain OpenAPI objects.
 	/// </summary>
 	private static bool IsLiteral(string key, JsonNode? value) =>
-		Literals.Contains(key) || key.StartsWith("x-") || (key == "examples" && value is JsonArray);
+		Literals.Contains(key) || key.StartsWith(OpenApiConstants.ExtensionFieldNamePrefix) || (key == OpenApiConstants.Examples && value is JsonArray);
 }

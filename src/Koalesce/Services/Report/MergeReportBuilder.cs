@@ -71,10 +71,10 @@ internal class MergeReportBuilder
 	/// </summary>
 	public MergeReport Build()
 	{
-		var schemaConflicts = NullIfEmpty(_conflicts.Where(c => c.Component == ComponentKinds.Schemas));
-		var securityConflicts = NullIfEmpty(_conflicts.Where(c => c.Component == ComponentKinds.SecuritySchemes));
-		var schemaDeduplications = NullIfEmpty(_deduplications.Where(d => d.Component == ComponentKinds.Schemas));
-		var securityDeduplications = NullIfEmpty(_deduplications.Where(d => d.Component == ComponentKinds.SecuritySchemes));
+		var schemaConflicts = NullIfEmpty(_conflicts.Where(c => c.Component == OpenApiConstants.Schemas));
+		var securityConflicts = NullIfEmpty(_conflicts.Where(c => c.Component == OpenApiConstants.SecuritySchemes));
+		var schemaDeduplications = NullIfEmpty(_deduplications.Where(d => d.Component == OpenApiConstants.Schemas));
+		var securityDeduplications = NullIfEmpty(_deduplications.Where(d => d.Component == OpenApiConstants.SecuritySchemes));
 		var excludedPaths = NullIfEmpty(_excludedPaths);
 		var skippedPaths = NullIfEmpty(_skippedPaths);
 		int loadedCount = _sources.Count(s => s.IsLoaded);
@@ -119,7 +119,7 @@ internal class MergeReportBuilder
 	/// <summary>
 	/// Indicates whether a component is neither a schema nor a security scheme.
 	/// </summary>
-	private static bool IsOther(string kind) => kind is not (ComponentKinds.Schemas or ComponentKinds.SecuritySchemes);
+	private static bool IsOther(string kind) => kind is not (OpenApiConstants.Schemas or OpenApiConstants.SecuritySchemes);
 
 	/// <summary>
 	/// Returns null for zero.

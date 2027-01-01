@@ -8,8 +8,8 @@ internal sealed class LoadedSource(ApiSource options, JsonObject specification)
 	public ApiSource Options { get; } = options;
 	public JsonObject Specification { get; } = specification;
 
-	public string ApiName { get; } = (string?)specification["info"]?["title"] ?? KoalesceConstants.UnknownApi;
-	public string ApiVersion { get; } = (string?)specification["info"]?["version"] ?? KoalesceConstants.DefaultVersion;
+	public string ApiName { get; } = (string?)specification[OpenApiConstants.Info]?[OpenApiConstants.Title] ?? KoalesceConstants.UnknownApi;
+	public string ApiVersion { get; } = (string?)specification[OpenApiConstants.Info]?[OpenApiConstants.Version] ?? KoalesceConstants.DefaultVersion;
 
 	/// <summary>
 	/// Indicates whether the source has a virtual prefix.
@@ -25,8 +25,8 @@ internal sealed class LoadedSource(ApiSource options, JsonObject specification)
 	/// Component sections, such as "schemas" and "parameters".
 	/// </summary>
 	public IEnumerable<KeyValuePair<string, JsonObject>> Components =>
-		from section in Specification["components"] as JsonObject ?? []
-		where section.Value is JsonObject && !section.Key.StartsWith("x-")
+		from section in Specification[OpenApiConstants.Components] as JsonObject ?? []
+		where section.Value is JsonObject && !section.Key.StartsWith(OpenApiConstants.ExtensionFieldNamePrefix)
 		select KeyValuePair.Create(section.Key, section.Value.AsObject());
 
 	/// <summary>

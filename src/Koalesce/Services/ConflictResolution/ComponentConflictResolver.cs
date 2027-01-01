@@ -165,14 +165,14 @@ internal class ComponentConflictResolver(IOptions<KoalesceOptions> options, ILog
 		/// </summary>
 		private static string GetComparableContent(string kind, JsonNode? value)
 		{
-			if (kind != ComponentKinds.SecuritySchemes || value is not JsonObject)
+			if (kind != OpenApiConstants.SecuritySchemes || value is not JsonObject)
 				return value?.ToJsonString() ?? string.Empty;
 
 			// Descriptions and casing do not change how a client authenticates.
 			var scheme = value.DeepClone().AsObject();
-			scheme.Remove("description");
+			scheme.Remove(OpenApiConstants.Description);
 
-			foreach (string key in new[] { "scheme", "bearerFormat", "name" })
+			foreach (string key in new[] { OpenApiConstants.Scheme, OpenApiConstants.BearerFormat, OpenApiConstants.Name })
 			{
 				if (scheme[key] is { } property)
 					scheme[key] = property.ToString().ToLowerInvariant();
