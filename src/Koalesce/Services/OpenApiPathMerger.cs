@@ -3,7 +3,7 @@
 /// <summary>
 /// Merges the paths of a source into the merged document.
 /// </summary>
-internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<OpenApiPathMerger> logger)
+internal partial class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<OpenApiPathMerger> logger)
 {
 	private readonly KoalesceOptions _options = options.Value;
 
@@ -26,7 +26,7 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 
 			string mergedPath = string.IsNullOrEmpty(source.Options.VirtualPrefix)
 				? path
-				: $"/{source.Options.VirtualPrefix.Trim('/')}/{path.TrimStart('/')}";
+				: $"/{source.Options.VirtualPrefix.Trim('/')}{path}";
 
 			if (!string.IsNullOrEmpty(_options.ApiGatewayBaseUrl))
 				pathItem.Servers?.Clear();
@@ -34,12 +34,37 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 			foreach (var operation in pathItem.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
 				ProcessOperation(operation, pathItem, servers, document.Security);
 
+			WarnAboutEquivalentPath(mergedPath, document.Paths, target, source.ApiName);
+
 			if (target.TryAdd(mergedPath, pathItem))
 				report.IncrementPathsMerged();
 			else
 				MergeOperations(mergedPath, pathItem, target[mergedPath], source, report);
 		}
 	}
+
+	/// <summary>
+	/// Logs a path of another source that only differs in the names of its parameters, because a gateway cannot tell them apart.
+	/// </summary>
+	private void WarnAboutEquivalentPath(string path, OpenApiPaths sourcePaths, OpenApiPaths target, string apiName)
+	{
+		bool hasParameters = path.Contains('{');
+		if (!hasParameters || target.ContainsKey(path))
+			return;
+
+		string template = ParameterNameRegex().Replace(path, "{}");
+		string? equivalentPath = target.Keys.FirstOrDefault(other =>
+			!sourcePaths.ContainsKey(other) && ParameterNameRegex().Replace(other, "{}") == template);
+
+		if (equivalentPath is not null)
+			logger.LogWarning("The path '{Path}' from '{ApiName}' is equivalent to '{OtherPath}'.", path, apiName, equivalentPath);
+	}
+
+	/// <summary>
+	/// Matches a path parameter, such as "{id}".
+	/// </summary>
+	[GeneratedRegex(@"\{[^}]*\}")]
+	private static partial Regex ParameterNameRegex();
 
 	/// <summary>
 	/// Adds the operations of a path that another source already defines. An operation with the same method is a conflict.
@@ -52,8 +77,12 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 
 		foreach (var (method, operation) in source.Operations ?? [])
 		{
-			if (target.Operations!.TryAdd(method, operation))
+			bool isNewMethod = target.Operations?.ContainsKey(method) != true;
+			if (isNewMethod)
+			{
+				AddOperation(target, method, operation);
 				continue;
+			}
 
 			if (!_options.SkipIdenticalPaths)
 				throw new KoalesceIdenticalPathFoundException(path, api.ApiName);
@@ -61,6 +90,17 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 			report.AddSkippedPath(path, method.Method, api.ApiName);
 			logger.LogWarning("Skipping identical path '{Method} {Path}' from '{ApiName}'.", method, path, api.ApiName);
 		}
+	}
+
+	/// <summary>
+	/// Adds an operation to a path, which can have none.
+	/// </summary>
+	private static void AddOperation(IOpenApiPathItem path, HttpMethod method, OpenApiOperation operation)
+	{
+		if (path is OpenApiPathItem pathItem)
+			pathItem.AddOperation(method, operation);
+		else
+			path.Operations?.Add(method, operation);
 	}
 
 	/// <summary>
@@ -123,10 +163,6 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 
 	/// <summary>
 	/// Returns the first exclusion pattern that matches the given path, or null if no pattern matches.
-	/// Supports wildcards (*) anywhere in the pattern:
-	/// - /api/* matches /api/users, /api/orders, etc.
-	/// - /*/health matches /users/health, /orders/health, etc.
-	/// - /api/*/details matches /api/users/details, /api/orders/details, etc.
 	/// </summary>
 	internal static string? GetMatchedExclusionPattern(string path, List<string>? excludePaths)
 	{
@@ -148,10 +184,7 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 	private static readonly ConcurrentDictionary<string, Regex> _wildcardRegexCache = new();
 
 	/// <summary>
-	/// Matches a path against a wildcard pattern using regex.
-	/// - /admin/* matches /admin/users, /admin/products, etc.
-	/// - */admin/* matches /api/admin/users, /v1/admin/products, etc.
-	/// - /api/*/details matches /api/users/details, /api/orders/details, etc.
+	/// Matches a path against a pattern, where a wildcard (*) can be anywhere.
 	/// </summary>
 	private static bool MatchesWildcardPattern(string path, string pattern)
 	{
@@ -162,32 +195,33 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 		if (!normalizedPattern.Contains('*'))
 			return normalizedPath.Equals(normalizedPattern, StringComparison.OrdinalIgnoreCase);
 
-		var regex = _wildcardRegexCache.GetOrAdd(normalizedPattern, static p =>
-		{
-			// Convert pattern to regex:
-			// - Leading * means "anything before" (.*/)?
-			// - Trailing * means "anything after" (/.*)?
-			// - Middle * means "one segment" [^/]+
-			string regexPattern = Regex.Escape(p);
-
-			// Handle leading wildcard: */admin -> (.*\/)?admin		
-			if (regexPattern.StartsWith(@"\*/"))
-				regexPattern = @"(.*/)?" + regexPattern[3..];
-			else if (regexPattern.StartsWith(@"\*"))
-				regexPattern = @"(.*/)?" + regexPattern[2..];
-
-			// Handle trailing wildcard: admin/* -> admin(/.*)?
-			if (regexPattern.EndsWith(@"/\*"))
-				regexPattern = regexPattern[..^3] + @"(/.*)?";
-			else if (regexPattern.EndsWith(@"\*"))
-				regexPattern = regexPattern[..^2] + @"(/.*)?";
-
-			// Handle middle wildcards: /api/*/details -> /api/[^/]+/details
-			regexPattern = regexPattern.Replace(@"\*", @"[^/]+");
-
-			return new Regex($"^{regexPattern}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-		});
-
+		var regex = _wildcardRegexCache.GetOrAdd(normalizedPattern, BuildWildcardRegex);
 		return regex.IsMatch(normalizedPath);
+	}
+
+	/// <summary>
+	/// Builds the expression of a pattern. At its start or end, a wildcard matches any number of segments.
+	/// </summary>
+	private static Regex BuildWildcardRegex(string pattern)
+	{
+		const string wildcard = @"\*";
+		string expression = Regex.Escape(pattern);
+
+		// "*/admin" also matches "admin", and "*admin" also matches "superadmin".
+		if (expression.StartsWith($"{wildcard}/"))
+			expression = "(.*/)?" + expression[3..];
+		else if (expression.StartsWith(wildcard))
+			expression = ".*" + expression[2..];
+
+		// "admin/*" also matches "admin", and "admin*" also matches "administrators".
+		if (expression.EndsWith($"/{wildcard}"))
+			expression = expression[..^3] + "(/.*)?";
+		else if (expression.EndsWith(wildcard))
+			expression = expression[..^2] + ".*";
+
+		// In the middle, a wildcard stays within its segment.
+		expression = expression.Replace($"/{wildcard}/", "/[^/]+/").Replace(wildcard, "[^/]*");
+
+		return new Regex($"^{expression}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 	}
 }

@@ -1,5 +1,7 @@
 global using Koalesce.Constants;
+global using Koalesce.Core.Exceptions;
 global using Koalesce.Core.Options;
+global using Koalesce.Core.Services;
 global using Koalesce.Core.Tests.Base;
 global using Koalesce.Core.Tests.Helpers;
 global using Koalesce.Extensions;

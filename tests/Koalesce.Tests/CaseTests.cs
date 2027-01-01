@@ -11,6 +11,7 @@ public class CaseTests : KoalesceIntegrationTestBase
 
 	/// <summary>
 	/// Each specification with its output versions, which are its own and the default one when it is newer.
+	/// Swagger 2.0 specifications use OpenAPI 3.0 instead of their own version.
 	/// </summary>
 	public static TheoryData<string, string> Cases
 	{
@@ -33,7 +34,8 @@ public class CaseTests : KoalesceIntegrationTestBase
 
 	private static string GetVersion(string file)
 	{
-		if (file.Contains(".openapi-3.0."))
+		bool isSwagger = file.Contains(".openapi-2.0.");
+		if (isSwagger || file.Contains(".openapi-3.0."))
 			return OpenApi30;
 
 		return file.Contains(".openapi-3.1.") ? OpenApi31 : OpenApi32;

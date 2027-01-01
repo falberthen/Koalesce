@@ -61,14 +61,12 @@ public static class KoalesceExtensions
 		services.TryAddSingleton<ComponentConflictResolver>();
 
 		// Configure HttpClient for fetching API specs
-		var httpTimeout = koalesceSection.GetValue<int?>(nameof(CoreOptions.HttpTimeoutSeconds))
-			?? CoreConstants.DefaultHttpTimeoutSeconds;
-
-		var httpClientBuilder = services.AddHttpClient(CoreConstants.KoalesceClient, client =>
+		var httpClientBuilder = services.AddHttpClient(CoreConstants.KoalesceClient, (provider, client) =>
 		{
+			var options = provider.GetRequiredService<IOptions<KoalesceOptions>>().Value;
 			client.DefaultRequestVersion = HttpVersion.Version11;
 			client.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
-			client.Timeout = TimeSpan.FromSeconds(httpTimeout);
+			client.Timeout = TimeSpan.FromSeconds(options.HttpTimeoutSeconds);
 		});
 
 		// Allow consumer to customize HttpClient (e.g., SSL/TLS, handlers, etc.)

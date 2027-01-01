@@ -7,6 +7,10 @@ internal static class SpecificationReader
 {
 	public static JsonObject Read(string path)
 	{
+		bool isSwagger = path.Contains(".openapi-2.0.");
+		if (isSwagger)
+			return SwaggerConverter.Convert(File.ReadAllText(path));
+
 		bool isJson = Path.GetExtension(path) == ".json";
 		if (isJson)
 			return JsonNode.Parse(File.ReadAllText(path))!.AsObject();

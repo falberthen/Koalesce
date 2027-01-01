@@ -98,6 +98,25 @@ public class ExtensionsUnitTests : KoalesceUnitTestBase
 	}
 
 	[Fact]
+	public void Koalesce_WhenTimeoutIsSetInCode_ShouldUseItToFetchTheSources()
+	{
+		// Arrange
+		var configuration = ConfigurationHelper.BuildConfigurationFromObject(new
+		{
+			Koalesce = new { Sources = new[] { new { Url = _api1Url } } }
+		});
+
+		Services.AddKoalesce(configuration, options => options.HttpTimeoutSeconds = 42);
+
+		// Act
+		var clientFactory = Services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
+		var client = clientFactory.CreateClient("KoalesceClient");
+
+		// Assert
+		Assert.Equal(TimeSpan.FromSeconds(42), client.Timeout);
+	}
+
+	[Fact]
 	public void Koalesce_WhenServicesIsNull_ShouldThrowArgumentNullException()
 	{
 		// Arrange

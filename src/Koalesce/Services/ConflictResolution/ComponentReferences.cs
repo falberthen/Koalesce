@@ -27,7 +27,32 @@ internal static class ComponentReferences
 
 			if (obj[OpenApiConstants.Discriminator] is JsonObject discriminator)
 				VisitDiscriminator(discriminator, visit);
+
+			foreach (var (key, value) in obj.ToList())
+			{
+				if (key.StartsWith(OpenApiConstants.ExtensionFieldNamePrefix))
+					VisitExtension(value, visit);
+			}
 		});
+
+	/// <summary>
+	/// Visits the references inside an extension, which can have any content.
+	/// </summary>
+	private static void VisitExtension(JsonNode? node, Func<ComponentKey, string> visit)
+	{
+		if (node is JsonArray array)
+		{
+			foreach (var item in array)
+				VisitExtension(item, visit);
+		}
+		else if (node is JsonObject obj)
+		{
+			RewriteValue(obj, OpenApiConstants.DollarRef, visit);
+
+			foreach (var (_, value) in obj.ToList())
+				VisitExtension(value, visit);
+		}
+	}
 
 	/// <summary>
 	/// Returns the name of the schema that a node references, or null when it is not a schema reference.

@@ -6,6 +6,8 @@ paths:
   /api/prices:
     get:
       summary: Get Prices
+      security:
+        - key:
       responses:
         '200':
           description: OK
@@ -28,6 +30,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/Invoice'
 components:
+  securitySchemes:
+    key:
+      type: http
+      scheme: bearer
   schemas:
     Price:
       type: number

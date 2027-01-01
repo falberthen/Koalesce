@@ -5,6 +5,17 @@ namespace Koalesce.Services;
 /// </summary>
 internal partial class OpenApiDefinitionLoader
 {
+	private const string SwaggerVersion = "2.0";
+
+	// The library shares the OAuth flow of Swagger 2.0 documents between all the threads that read them.
+	private static readonly SemaphoreSlim _swaggerLock = new(1, 1);
+
+	// A text can be as long as the whole document, which has its own limit.
+	private static readonly OpenApiYamlReaderSettings _yamlSettings = new()
+	{
+		MaxScalarLength = OpenApiYamlReaderSettings.DefaultMaxInputByteCount
+	};
+
 	private readonly IHttpClientFactory _httpClientFactory;
 	private readonly ILogger<OpenApiDefinitionLoader> _logger;
 	private readonly bool _failOnLoadError;
@@ -21,7 +32,10 @@ internal partial class OpenApiDefinitionLoader
 		_httpClientFactory = httpClientFactory;
 		_logger = logger;
 		_failOnLoadError = options.Value.FailOnServiceLoadError;
-		_readerSettings.AddYamlReader();
+
+		var yamlReader = new OpenApiYamlReader(_yamlSettings);
+		_readerSettings.Readers[OpenApiConstants.Yaml] = yamlReader;
+		_readerSettings.Readers[OpenApiConstants.Yml] = yamlReader;
 	}
 
 	/// <summary>
@@ -41,10 +55,17 @@ internal partial class OpenApiDefinitionLoader
 				? await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, location))
 				: await FetchAsync(location);
 
-			var document = await ParseAsync(content, location);
+			var address = isFile ? null : new Uri(location);
+			var document = await ParseAsync(content, location, address);
 			SchemaPreservation.KeepUnrecognizedKeywords(document);
-			string normalized = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);
-			return (new LoadedSource(source, JsonNode.Parse(normalized)!.AsObject()), null);
+			string normalized = await OpenApiDocumentSerializer.SerializeAsJsonAsync(document, OpenApiSpecVersion.OpenApi3_2);
+			var specification = JsonNode.Parse(normalized)!.AsObject();
+			LegacySyntaxPreservation.Restore(specification);
+
+			if (address is not null)
+				ResolveServerUrls(specification, address);
+
+			return (new LoadedSource(source, specification), null);
 		}
 		catch (Exception ex) when (_failOnLoadError)
 		{
@@ -73,9 +94,31 @@ internal partial class OpenApiDefinitionLoader
 	}
 
 	/// <summary>
-	/// Validates the version of a specification and parses it.
+	/// Parses a specification. Only the Swagger 2.0 ones wait for each other.
 	/// </summary>
-	private async Task<OpenApiDocument> ParseAsync(string content, string location)
+	private async Task<OpenApiDocument> ParseAsync(string content, string location, Uri? address)
+	{
+		string version = GetVersion(content);
+
+		bool isSwagger = version == SwaggerVersion;
+		if (!isSwagger)
+			return await ParseContentAsync(content, location, address);
+
+		await _swaggerLock.WaitAsync();
+		try
+		{
+			return await ParseContentAsync(content, location, address);
+		}
+		finally
+		{
+			_swaggerLock.Release();
+		}
+	}
+
+	/// <summary>
+	/// Returns the OpenAPI version of a specification, or fails when it is not supported.
+	/// </summary>
+	private static string GetVersion(string content)
 	{
 		var version = VersionRegex().Match(content).Groups["version"];
 		if (!version.Success)
@@ -84,11 +127,44 @@ internal partial class OpenApiDefinitionLoader
 		if (!KoalesceConstants.SupportedOpenApiVersions.Contains(version.Value))
 			throw new InvalidDataException($"Unsupported version: {version.Value}");
 
-		using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
-		var result = await OpenApiDocument.LoadAsync(stream, location.GetFormatFromLocation(), _readerSettings);
+		return version.Value;
+	}
+
+	/// <summary>
+	/// Reads a specification and preserves the values that the library would discard.
+	/// </summary>
+	private async Task<OpenApiDocument> ParseContentAsync(string content, string location, Uri? address)
+	{
+		ReadResult result;
+		try
+		{
+			result = await ReadAsync(content, location);
+		}
+		catch (FormatException)
+		{
+			// The library rejects the whole document when a limit has the syntax of another version.
+			content = LegacySyntaxPreservation.PreserveNumericLimits(content);
+			result = await ReadAsync(content, location);
+		}
+		catch (NotSupportedException)
+		{
+			// The library rejects the whole document when it has a list format such as "tsv".
+			_logger.LogWarning("{Location} has a 'collectionFormat' without an equivalent in OpenAPI 3. It is kept as 'x-collectionFormat'.", location);
+			content = LegacySyntaxPreservation.PreserveListFormats(content);
+			result = await ReadAsync(content, location);
+		}
+		catch (NullReferenceException)
+		{
+			// The library fails to read a schema that is only true or false.
+			content = ReplaceBooleanSchemas(content);
+			result = await ReadAsync(content, location);
+		}
 
 		if (result is not { Document.Paths.Count: > 0, Diagnostic: { } diagnostic })
-			throw new InvalidDataException("No paths found");
+		{
+			string? error = result.Diagnostic?.Errors.FirstOrDefault()?.Message;
+			throw new InvalidDataException($"No paths found. {error}".TrimEnd());
+		}
 
 		foreach (var error in diagnostic.Errors)
 			_logger.LogWarning("OpenAPI parsing warning at {Location}: {Message}", location, error.Message);
@@ -99,10 +175,89 @@ internal partial class OpenApiDefinitionLoader
 		var specification = isYaml ? ReadYaml(content, out hasEmptyValues) : JsonNode.Parse(content);
 		bool hasPreservedValues = SchemaPreservation.Preserve(specification, diagnostic.SpecificationVersion);
 
-		bool hasChanged = hasEmptyValues || hasPreservedValues;
+		bool isSwagger = diagnostic.SpecificationVersion == OpenApiSpecVersion.OpenApi2_0;
+		bool hasPreservedSwagger = isSwagger && LegacySyntaxPreservation.PreserveSwagger(specification!.AsObject(), address);
+		bool hasBooleanSchemas = BooleanSchemas.Replace(specification);
+		bool hasNestedReferences = NestedReferences.Replace(specification!);
+
+		WarnAboutExternalReferences(specification!, location);
+
+		bool hasChanged = hasEmptyValues || hasPreservedValues || hasPreservedSwagger || hasBooleanSchemas || hasNestedReferences;
 		return hasChanged
 			? OpenApiDocument.Parse(specification!.ToJsonString(), OpenApiConstants.Json).Document!
 			: result.Document;
+	}
+
+	/// <summary>
+	/// Logs the first reference to another file, which the merged document cannot resolve.
+	/// </summary>
+	private void WarnAboutExternalReferences(JsonNode specification, string location)
+	{
+		string? externalReference = null;
+
+		SpecificationWalker.Visit(specification, (obj, _) =>
+		{
+			bool hasReference = obj[OpenApiConstants.DollarRef] is JsonValue value && value.GetValueKind() == JsonValueKind.String;
+			if (!hasReference)
+				return;
+
+			string reference = (string)obj[OpenApiConstants.DollarRef]!;
+			if (!reference.StartsWith('#'))
+				externalReference ??= reference;
+		});
+
+		if (externalReference is not null)
+			_logger.LogWarning("{Location} references other files, such as '{Reference}'. Bundle them into one file first.", location, externalReference);
+	}
+
+	/// <summary>
+	/// Replaces the schemas that are only true or false, and writes the specification as JSON.
+	/// </summary>
+	private static string ReplaceBooleanSchemas(string content)
+	{
+		bool isJson = content.TrimStart().StartsWith('{');
+		var specification = isJson ? JsonNode.Parse(content) : ReadYaml(content, out _);
+
+		BooleanSchemas.Replace(specification);
+		return specification!.ToJsonString();
+	}
+
+	/// <summary>
+	/// Reads a specification with the library.
+	/// </summary>
+	private async Task<ReadResult> ReadAsync(string content, string location)
+	{
+		using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
+		return await OpenApiDocument.LoadAsync(stream, location.GetFormatFromLocation(), _readerSettings);
+	}
+
+	/// <summary>
+	/// Completes the relative server URLs, which start at the address of the specification.
+	/// </summary>
+	private static void ResolveServerUrls(JsonObject specification, Uri address)
+	{
+		SpecificationWalker.Visit(specification, (obj, _) =>
+		{
+			if (obj[OpenApiConstants.Servers] is not JsonArray servers)
+				return;
+
+			foreach (var server in servers.OfType<JsonObject>())
+				server[OpenApiConstants.Url] = ResolveUrl((string?)server[OpenApiConstants.Url] ?? "", address);
+		});
+	}
+
+	/// <summary>
+	/// Completes a relative URL and keeps its variables, such as "{version}".
+	/// </summary>
+	private static string ResolveUrl(string url, Uri address)
+	{
+		bool isAbsolute = url.Contains("://");
+		bool startsWithVariable = url.StartsWith('{');
+		if (isAbsolute || startsWithVariable)
+			return url;
+
+		string resolved = new Uri(address, url).AbsoluteUri;
+		return resolved.Replace("%7B", "{").Replace("%7D", "}").TrimEnd('/');
 	}
 
 	/// <summary>

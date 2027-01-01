@@ -118,7 +118,11 @@ public class CliStandaloneTests
 
 			Assert.True(result.ExitCode == 0, result.Output);
 			Assert.Contains("File not found", result.Output);
-			Assert.Contains("/api/orders", await File.ReadAllTextAsync(outputPath));
+
+			string document = await File.ReadAllTextAsync(outputPath);
+			Assert.Contains("/api/orders", document);
+			Assert.Contains("\"version\": \"v1\"", document);
+
 			Assert.StartsWith("<!doctype html>", await File.ReadAllTextAsync(reportPath), StringComparison.OrdinalIgnoreCase);
 		}
 		finally

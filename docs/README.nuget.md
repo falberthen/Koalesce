@@ -198,7 +198,8 @@ Available as a formatted `HTML` page, or `JSON` based on the file path and exten
 ## 🚧 Limitations
 
 - `webhooks` are not merged. They describe calls that a service makes, not routes of your APIs.
-- A `$ref` must point to `#/components`. References to other parts of a document, such as `#/paths`, are not supported.
+- A `$ref` to another file is not supported, and a warning is logged. Bundle the files first, with a tool such as [Redocly CLI](https://redocly.com/docs/cli/commands/bundle).
+- Paths that differ only in the name of a parameter, such as `/users/{id}` and `/users/{userId}`, are both kept, and a warning is logged. Use `VirtualPrefix` to separate them.
 
 ---
 

@@ -92,6 +92,7 @@ internal class SpecificationComparer
 		bool isReference = key == Keyword.DollarRef && AreReferences(source, merged);
 		bool isSecurity = key == Keyword.Security && HaveSameLength(source, merged);
 		bool isPrefixedId = key == Keyword.OperationId && source is not null && _prefix is not null;
+		bool isExtension = key.StartsWith(Keyword.ExtensionFieldNamePrefix);
 		bool isNameMap = SpecificationNormalizer.IsNameMap(key) && source is JsonObject && merged is JsonObject;
 
 		if (isReference)
@@ -100,12 +101,45 @@ internal class SpecificationComparer
 			CompareSecurity(source!.AsArray(), merged!.AsArray(), location);
 		else if (isPrefixedId)
 			CompareValues($"{_prefix!.Trim('/')}_{source}", merged, location);
+		else if (isExtension)
+			CompareExtensions(source, merged, location);
 		else if (SpecificationNormalizer.IsLiteral(key, source))
 			CompareValues(source, merged, location);
 		else if (isNameMap)
 			CompareNamedItems(source!.AsObject(), merged!.AsObject(), location);
 		else
 			CompareNodes(source, merged, location);
+	}
+
+	/// <summary>
+	/// Compares the content of an extension, where only the references can change.
+	/// </summary>
+	private void CompareExtensions(JsonNode? source, JsonNode? merged, string location)
+	{
+		if (HaveSameLength(source, merged))
+		{
+			for (int i = 0; i < source!.AsArray().Count; i++)
+				CompareExtensions(source[i], merged![i], $"{location}/{i}");
+		}
+		else if (source is JsonObject sourceObject && merged is JsonObject mergedObject)
+		{
+			foreach (string key in GetKeys(sourceObject, mergedObject))
+				CompareExtensionField(key, sourceObject[key], mergedObject[key], $"{location}/{key}");
+		}
+		else
+		{
+			CompareValues(source, merged, location);
+		}
+	}
+
+	private void CompareExtensionField(string key, JsonNode? source, JsonNode? merged, string location)
+	{
+		bool isReference = key == Keyword.DollarRef && AreReferences(source, merged);
+
+		if (isReference)
+			CompareReferences((string)source!, (string)merged!, location);
+		else
+			CompareExtensions(source, merged, location);
 	}
 
 	/// <summary>

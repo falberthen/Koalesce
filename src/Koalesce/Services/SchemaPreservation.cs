@@ -11,6 +11,9 @@ internal static class SchemaPreservation
 	private const string PreservedDefaultKey = "x-koalesce-default";
 	private const string PreservedExampleKey = "x-koalesce-example";
 
+	// Parameters, headers, request bodies and responses have these fields, and schemas do not.
+	private static readonly string[] NonSchemaFields = [OpenApiConstants.In, OpenApiConstants.Schema, OpenApiConstants.Content];
+
 	/// <summary>
 	/// Preserves the constants, defaults, examples and nullable schemas that the library would discard.
 	/// </summary>
@@ -26,12 +29,14 @@ internal static class SchemaPreservation
 			hasPreserved |= PreserveEmptyObject(obj, OpenApiConstants.Default, PreservedDefaultKey);
 			hasPreserved |= PreserveEmptyObject(obj, OpenApiConstants.Example, PreservedExampleKey);
 			hasPreserved |= PreserveOptionExamples(obj);
+			hasPreserved |= RemoveDefaultXmlFlags(obj);
 
 			// OpenAPI 3.1 removed "nullable", but many documents still use it.
 			if (isVersion31OrLater)
 				hasPreserved |= PreserveRemovedNullable(obj);
 
 			hasPreserved |= PreserveUntypedNullable(obj);
+			hasPreserved |= FillMissingScopes(obj);
 		});
 
 		return hasPreserved;
@@ -73,13 +78,28 @@ internal static class SchemaPreservation
 	}
 
 	/// <summary>
+	/// Removes the XML flags that are false, which the library writes in OpenAPI 3.2 as an element without a name.
+	/// </summary>
+	private static bool RemoveDefaultXmlFlags(JsonObject schema)
+	{
+		if (schema[OpenApiConstants.Xml] is not JsonObject xml)
+			return false;
+
+		bool hasAttributeFlag = IsFalse(xml[OpenApiConstants.Attribute]) && xml.Remove(OpenApiConstants.Attribute);
+		bool hasWrappedFlag = IsFalse(xml[OpenApiConstants.Wrapped]) && xml.Remove(OpenApiConstants.Wrapped);
+
+		return hasAttributeFlag || hasWrappedFlag;
+	}
+
+	/// <summary>
 	/// Preserves the "nullable" keyword in the versions that no longer have it.
 	/// </summary>
 	private static bool PreserveRemovedNullable(JsonObject schema)
 	{
 		bool isNullable = IsTrue(schema[OpenApiConstants.Nullable]);
 		bool hasKeyword = isNullable || IsFalse(schema[OpenApiConstants.Nullable]);
-		if (!hasKeyword)
+		bool isSchema = !NonSchemaFields.Any(schema.ContainsKey);
+		if (!hasKeyword || !isSchema)
 			return false;
 
 		schema.Remove(OpenApiConstants.Nullable);
@@ -101,12 +121,36 @@ internal static class SchemaPreservation
 		bool isNullable = IsTrue(schema[OpenApiConstants.Nullable]) || IsTrue(schema[OpenApiConstants.NullableExtension]);
 		bool hasType = schema.ContainsKey(OpenApiConstants.Type);
 		bool isReference = schema.ContainsKey(OpenApiConstants.DollarRef);
+		bool isSchema = !NonSchemaFields.Any(schema.ContainsKey);
 
-		if (!isNullable || hasType || isReference)
+		if (!isNullable || !isSchema || hasType || isReference)
 			return false;
 
 		schema[PreservedNullableKey] = true;
 		return true;
+	}
+
+	/// <summary>
+	/// Writes an empty list in the security requirements without scopes, which the library discards.
+	/// </summary>
+	private static bool FillMissingScopes(JsonObject obj)
+	{
+		if (obj[OpenApiConstants.Security] is not JsonArray requirements)
+			return false;
+
+		bool hasFilled = false;
+
+		foreach (var requirement in requirements.OfType<JsonObject>())
+		{
+			var schemesWithoutScopes = requirement.Where(scheme => scheme.Value is not JsonArray).Select(scheme => scheme.Key).ToList();
+
+			foreach (string scheme in schemesWithoutScopes)
+				requirement[scheme] = new JsonArray();
+
+			hasFilled |= schemesWithoutScopes.Count > 0;
+		}
+
+		return hasFilled;
 	}
 
 	/// <summary>

@@ -16,6 +16,32 @@ All notable changes to **Koalesce** will be documented in this file.
 - **Untagged operations**: They no longer receive every tag declared in their source.
 - **Empty values**: `default: {}`, `example: {}`, and examples of schemas that accept several types are now kept. Blank values in YAML examples, defaults and extensions remain `null`, instead of becoming empty text.
 - **Cache**: A document merged while a source was unavailable is now cached only for `MinExpirationSeconds`.
+- **Relative servers**: A relative server URL, such as `/api/v3`, is now completed with the address of its source. Previously, it pointed to the host of the merged document. Sources read from files keep the relative URL.
+- **Sources rejected by a numeric limit**: An OpenAPI 3.0 source with `exclusiveMinimum: 0` is now accepted. Previously, the whole source was skipped.
+- **Swagger 2.0 parameters**: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems` and `uniqueItems` are no longer lost. Lists in the query keep their format. Previously, `ids=1,2` became `ids=1&ids=2`.
+- **Swagger 2.0 responses**: A response without a schema no longer receives content.
+- **Swagger 2.0 addresses**: A source without `host` now uses the host that serves it. Previously, the address could be `https:///api`. The `schemes` of an operation are also kept.
+- **Swagger 2.0 forms**: Form fields shared with `$ref` are all kept. Previously, only one of them remained.
+- **Missing sources**: Several Swagger 2.0 sources with OAuth could fail to load at random, because they were read at the same time.
+- **Swagger 2.0 response format**: A source without `produces` now returns JSON. Previously, its responses were described as files.
+- **Nested references**: A `$ref` to a part of `#/paths`, or to a part of a shared response, is now replaced with a copy. Previously, it pointed to an address that did not exist.
+- **Sources from files**: An operation of a file without `servers` no longer receives the servers of the other sources.
+- **Rejected sources**: A source is no longer discarded when it has a schema that is only `true` or `false`, or a text with a control character.
+- **Swagger 2.0 output**: Relative servers no longer stop the merge. File uploads and `uniqueItems` in parameters are kept.
+- **References in extensions**: A `$ref` inside an extension is updated when its component is renamed, and keeps the component in the document. In Swagger 2.0 sources, it now points to `components`.
+- **Similar paths with a `VirtualPrefix`**: `/orders` and `//orders` are no longer treated as the same path.
+- **Single source**: `externalDocs`, `jsonSchemaDialect` and the extensions at the root are now kept when there is only one source.
+- **Links**: `$response.body#` is no longer changed to `$response.body#/`.
+- **Lists separated by tabs**: A Swagger 2.0 source with `collectionFormat: tsv` is no longer skipped. OpenAPI 3.x has no equivalent, so the format is kept as `x-collectionFormat` and a warning is logged.
+- **Long texts in YAML**: A source with a text longer than 65,536 characters is no longer skipped.
+- **Load errors**: The error shows why a source could not be read, instead of only "No paths found".
+- **New warnings**: A warning is logged for a `$ref` to another file, and for paths that differ only in the name of a parameter.
+- **YAML output**: Texts and field names such as `Null`, `no` and `16_9` are now written with quotes, so they are not read as another type.
+- **XML names**: `attribute: false` and `wrapped: false` no longer remove the element name in OpenAPI 3.2 output.
+- **Document version**: `info.version` is now always written. Previously, it was missing when `MergedEndpoint` was not set.
+- **Unprotected operations**: A security requirement written without a list of scopes in YAML is no longer discarded. Previously, the operation looked public.
+- **`ExcludePaths`**: A wildcard next to text, such as `/api/admin*`, now matches every path that starts with it.
+- **`HttpTimeoutSeconds`**: The value is now used when it is set in code.
 
 ### Changed
 

@@ -281,6 +281,17 @@ public partial class IntegrationTests
 		Assert.Equal(2, (int?)delivery["note"]!["precision"]);
 	}
 
+	[Fact]
+	public async Task Koalesce_WhenSecurityRequirementHasNoScopeList_ShouldKeepTheOperationProtected()
+	{
+		// Arrange & Act
+		var document = await GetContractDocumentAsync();
+
+		// Assert
+		var requirement = document["paths"]!["/billing/api/prices"]!["get"]!["security"]!.AsArray().Single()!.AsObject();
+		Assert.Equal("[]", requirement.Single().Value!.ToJsonString());
+	}
+
 	[Theory]
 	[InlineData(OpenApi30)]
 	[InlineData(OpenApi31)]

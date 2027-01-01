@@ -50,7 +50,7 @@ internal class OpenApiDocumentMerger(
 	/// </summary>
 	private OpenApiDocument CreateDocument()
 	{
-		_options.Info.Version ??= _options.MergedEndpoint?.ExtractVersionFromPath();
+		_options.Info.Version ??= (_options.MergedEndpoint ?? string.Empty).ExtractVersionFromPath();
 
 		return new OpenApiDocument
 		{
@@ -75,10 +75,25 @@ internal class OpenApiDocumentMerger(
 		pathMerger.MergePaths(source, document, target.Paths, servers, report);
 		MergeComponents(document.Components, target.Components!);
 		MergeTags(source.Options, document, target);
+
+		// With more sources, these fields would describe the APIs of the other ones.
+		bool hasSingleSource = _options.Sources.Count == 1;
+		if (hasSingleSource)
+			CopyDocumentFields(document, target);
 	}
 
 	/// <summary>
-	/// Adds the servers of a source, or its URL when it declares none.
+	/// Copies the fields that describe the whole document.
+	/// </summary>
+	private static void CopyDocumentFields(OpenApiDocument source, OpenApiDocument target)
+	{
+		target.ExternalDocs = source.ExternalDocs;
+		target.JsonSchemaDialect = source.JsonSchemaDialect;
+		target.Extensions = source.Extensions;
+	}
+
+	/// <summary>
+	/// Adds the servers of a source. When it declares none, they are its URL or the address of the merged document.
 	/// </summary>
 	/// <returns>The servers that host the operations of the source.</returns>
 	private static IList<OpenApiServer> MergeServers(LoadedSource source, OpenApiDocument document, IList<OpenApiServer> target)
@@ -89,9 +104,10 @@ internal class OpenApiDocumentMerger(
 		foreach (var server in servers)
 			server.Description ??= description;
 
-		if (servers.Count == 0 && !string.IsNullOrWhiteSpace(source.Options.Url))
+		if (servers.Count == 0)
 		{
-			string url = new Uri(source.Options.Url).GetLeftPart(UriPartial.Authority);
+			bool isFile = string.IsNullOrWhiteSpace(source.Options.Url);
+			string url = isFile ? "/" : new Uri(source.Options.Url!).GetLeftPart(UriPartial.Authority);
 			servers.Add(new OpenApiServer { Url = url, Description = description });
 		}
 

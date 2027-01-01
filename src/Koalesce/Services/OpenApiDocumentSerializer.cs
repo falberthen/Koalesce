@@ -43,13 +43,50 @@ internal partial class OpenApiDocumentSerializer
 
 		SchemaPreservation.Restore(document, _version);
 
+		if (_version == OpenApiSpecVersion.OpenApi2_0)
+			SwaggerOutput.Prepare(document);
+
 		string serialized = isYaml
-			? await document.SerializeAsYamlAsync(_version)
-			: await document.SerializeAsJsonAsync(_version);
+			? SerializeAsYaml(document)
+			: await SerializeAsJsonAsync(document, _version);
+
+		// The library adds a slash to the expressions that mean the whole body.
+		serialized = WholeBodyRegex().Replace(serialized, "");
 
 		// The library always writes its own patch version.
 		return PatchVersionRegex().Replace(serialized, $"${{key}}{_options.OpenApiVersion}", count: 1);
 	}
+
+	/// <summary>
+	/// Serializes a document as JSON, with the control characters that the library does not escape.
+	/// </summary>
+	public static async Task<string> SerializeAsJsonAsync(OpenApiDocument document, OpenApiSpecVersion version)
+	{
+		string json = await document.SerializeAsJsonAsync(version);
+		return ControlCharacterRegex().Replace(json, match => $"\\u{(int)match.Value[0]:x4}");
+	}
+
+	/// <summary>
+	/// Serializes the document as YAML.
+	/// </summary>
+	private string SerializeAsYaml(OpenApiDocument document)
+	{
+		using var text = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+		document.SerializeAs(_version, new UnambiguousYamlWriter(text));
+		return text.ToString();
+	}
+
+	/// <summary>
+	/// Matches the control characters that are not line breaks or tabs.
+	/// </summary>
+	[GeneratedRegex(@"[\x00-\x08\x0B\x0C\x0E-\x1F]")]
+	private static partial Regex ControlCharacterRegex();
+
+	/// <summary>
+	/// Matches the slash at the end of an expression such as "$response.body#/".
+	/// </summary>
+	[GeneratedRegex("""(?<=\$(request|response)\.body#)/(?=["'}\r\n])""")]
+	private static partial Regex WholeBodyRegex();
 
 	/// <summary>
 	/// Matches the version number of a JSON or YAML document.

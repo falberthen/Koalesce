@@ -346,6 +346,30 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 		await koalescingApi.StopAsync();
 	}
 
+	[Theory]
+	[InlineData("/api/cust*", true, true)]
+	[InlineData("*mers", true, false)]
+	[InlineData("/api/*mers/{id}", false, true)]
+	[InlineData("/api/cust", false, false)]
+	[InlineData("*", true, true)]
+	public async Task Koalesce_WhenWildcardIsInsideASegment_ShouldExcludeMatchingPaths(
+		string pattern, bool excludesList, bool excludesItem)
+	{
+		// Arrange & Act
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
+			builder => builder.Services
+				.AddKoalesce(builder.Configuration, options => options.Sources[0].ExcludePaths = [pattern]));
+
+		var document = JsonNode.Parse(await _httpClient.GetStringAsync(_mergedOpenApiPath))!;
+
+		// Assert
+		var paths = document["paths"]!.AsObject();
+		Assert.Equal(excludesList, !paths.ContainsKey("/api/customers"));
+		Assert.Equal(excludesItem, !paths.ContainsKey("/api/customers/{id}"));
+
+		await koalescingApi.StopAsync();
+	}
+
 	[Fact]
 	public async Task Koalesce_WhenExcludePathsWithLeadingWildcard_ShouldExcludeMatchingPathsAnywhere()
 	{

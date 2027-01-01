@@ -36,7 +36,7 @@ internal class OpenApiDocumentFinalizer(IOptions<KoalesceOptions> options, ILogg
 	/// </summary>
 	private async Task<HashSet<ComponentKey>> CollectReferencedComponentsAsync(OpenApiDocument document)
 	{
-		string json = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);
+		string json = await OpenApiDocumentSerializer.SerializeAsJsonAsync(document, OpenApiSpecVersion.OpenApi3_2);
 		var specification = JsonNode.Parse(json)!.AsObject();
 
 		var components = specification[OpenApiConstants.Components];
