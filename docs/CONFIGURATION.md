@@ -42,7 +42,7 @@ Each source must have **either** `Url` **or** `FilePath`:
 | `Info` | [OpenApiInfo](https://learn.microsoft.com/en-us/dotnet/api/microsoft.openapi.openapiinfo) | `object` | Open API Info Object, it provides the metadata about the Open API 
 | `OpenApiVersion` | `string` | `"3.1.0"` | Target version *(2.0, 3.0.x, 3.1.x, 3.2.x)*  |
 | `ApiGatewayBaseUrl` |  `string` | `null` | Gateway URL *(⚠️ rewrites server URLs in spec)* |
-| `SkipIdenticalPaths` |  `boolean`  | `true` | If `false`, throws on duplicate paths  |
+| `SkipIdenticalPaths` |  `boolean`  | `true` | If `false`, throws when two sources define the same path and method |
 | `SchemaConflictPattern` |  `string`  | `"{Prefix}{SchemaName}"` | Schema rename pattern  |
 | `FailOnServiceLoadError` |  `boolean` | `false` | If `true`, the merge fails when any source cannot be loaded. It always fails when no source can be loaded |
 | `HttpTimeoutSeconds` |  `int`  | `15` | Timeout for fetching remote specs |
@@ -62,7 +62,7 @@ Each source must have **either** `Url` **or** `FilePath`:
 | `DisableCache`   |  `boolean` |`false`| Recomputes spec on every request |
 | `AbsoluteExpirationSeconds`   | `int` | `86400` *(24h)* | Max cache duration |
 | `SlidingExpirationSeconds`    | `int` | `300` *(5min)* | Reset expiration on access |
-| `MinExpirationSeconds`        | `int` | `30` *(30sec)* | The minimum allowed expiration time for caching |
+| `MinExpirationSeconds`        | `int` | `30` *(30sec)* | The minimum allowed expiration time for caching. Also used when a source could not be loaded, so the next merge tries it again soon |
 
 ---
 

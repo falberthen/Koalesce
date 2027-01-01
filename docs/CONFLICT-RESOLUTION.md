@@ -6,7 +6,7 @@ When merging multiple OpenAPI specs, conflicts are inevitable. Koalesce handles 
 
 ## 🟰 Identical Paths
 
-When two services define the same path (e.g., `/api/health`), there's no perfect solution. Koalesce gives you three strategies — each with clear trade-offs:
+When two services define the same path and method (e.g., `GET /api/health`), there's no perfect solution. Different methods of the same path are not a conflict, and all of them are kept. Koalesce gives you three strategies — each with clear trade-offs:
 
 ### Strategy 1️⃣: VirtualPrefix (Preserve All Paths) ⭐ Recommended
 ```json
@@ -51,9 +51,9 @@ Original paths:          Merged spec:
 
 **Result:**
 ```
-Source            Path          Merged spec
-Inventory API  →  /api/health → ✅ Included
-Catalog API    →  /api/health → ⚠️ Skipped (warning logged)
+Source            Operation         Merged spec
+Inventory API  →  GET /api/health → ✅ Included
+Catalog API    →  GET /api/health → ⚠️ Skipped (warning logged)
 ```
 
 **✅ Pros:**
@@ -62,7 +62,7 @@ Catalog API    →  /api/health → ⚠️ Skipped (warning logged)
 - Works out-of-the-box.
 
 **⚠️ Cons:**
-- **Later sources lose conflicting paths**.
+- **Later sources lose conflicting operations**.
 - Not suitable if you need all endpoints.
 - Health checks, status endpoints often duplicated.
 

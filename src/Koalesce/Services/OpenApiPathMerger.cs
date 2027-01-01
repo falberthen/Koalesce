@@ -12,7 +12,7 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 	/// Excluded paths are removed from the source document.
 	/// </summary>
 	public void MergePaths(
-		LoadedSource source, OpenApiDocument document, OpenApiPaths target, OpenApiServer? server, MergeReportBuilder report)
+		LoadedSource source, OpenApiDocument document, OpenApiPaths target, IList<OpenApiServer> servers, MergeReportBuilder report)
 	{
 		foreach (var (path, pathItem) in document.Paths.ToList())
 		{
@@ -28,24 +28,75 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 				? path
 				: $"/{source.Options.VirtualPrefix.Trim('/')}/{path.TrimStart('/')}";
 
-			if (!target.TryAdd(mergedPath, pathItem))
-			{
-				if (!_options.SkipIdenticalPaths)
-					throw new KoalesceIdenticalPathFoundException(mergedPath, source.ApiName);
-
-				report.AddSkippedPath(mergedPath, source.ApiName);
-				logger.LogWarning("Skipping identical path '{Path}' from '{ApiName}'.", mergedPath, source.ApiName);
-				continue;
-			}
-
-			report.IncrementPathsMerged();
-
 			if (!string.IsNullOrEmpty(_options.ApiGatewayBaseUrl))
 				pathItem.Servers?.Clear();
 
 			foreach (var operation in pathItem.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
-				ProcessOperation(operation, pathItem, server, document.Security);
+				ProcessOperation(operation, pathItem, servers, document.Security);
+
+			if (target.TryAdd(mergedPath, pathItem))
+				report.IncrementPathsMerged();
+			else
+				MergeOperations(mergedPath, pathItem, target[mergedPath], source, report);
 		}
+	}
+
+	/// <summary>
+	/// Adds the operations of a path that another source already defines. An operation with the same method is a conflict.
+	/// </summary>
+	private void MergeOperations(
+		string path, IOpenApiPathItem source, IOpenApiPathItem target, LoadedSource api, MergeReportBuilder report)
+	{
+		MoveSettingsToOperations(source);
+		MoveSettingsToOperations(target);
+
+		foreach (var (method, operation) in source.Operations ?? [])
+		{
+			if (target.Operations!.TryAdd(method, operation))
+				continue;
+
+			if (!_options.SkipIdenticalPaths)
+				throw new KoalesceIdenticalPathFoundException(path, api.ApiName);
+
+			report.AddSkippedPath(path, method.Method, api.ApiName);
+			logger.LogWarning("Skipping identical path '{Method} {Path}' from '{ApiName}'.", method, path, api.ApiName);
+		}
+	}
+
+	/// <summary>
+	/// Moves the parameters and servers of a path to its operations, so they do not apply to the ones of another source.
+	/// </summary>
+	private static void MoveSettingsToOperations(IOpenApiPathItem path)
+	{
+		if (path is not OpenApiPathItem pathItem)
+			return;
+
+		foreach (var operation in pathItem.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
+		{
+			operation.Parameters = CombineParameters(pathItem.Parameters, operation.Parameters);
+
+			bool hasOwnServers = operation.Servers is { Count: > 0 };
+			if (!hasOwnServers)
+				operation.Servers = pathItem.Servers;
+		}
+
+		pathItem.Parameters = null;
+		pathItem.Servers = null;
+	}
+
+	/// <summary>
+	/// Adds the parameters of a path to the ones of an operation, which take precedence.
+	/// </summary>
+	private static IList<IOpenApiParameter>? CombineParameters(IList<IOpenApiParameter>? pathParameters, IList<IOpenApiParameter>? operationParameters)
+	{
+		if (pathParameters is null || operationParameters is null)
+			return operationParameters ?? pathParameters?.ToList();
+
+		var ownParameters = operationParameters.Select(GetIdentity).ToHashSet();
+		var inheritedParameters = pathParameters.Where(parameter => !ownParameters.Contains(GetIdentity(parameter)));
+		return [.. inheritedParameters, .. operationParameters];
+
+		static (string?, ParameterLocation?) GetIdentity(IOpenApiParameter parameter) => (parameter.Name, parameter.In);
 	}
 
 	/// <summary>
@@ -54,13 +105,16 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 	private void ProcessOperation(
 		OpenApiOperation operation,
 		IOpenApiPathItem pathItem,
-		OpenApiServer? server,
+		IList<OpenApiServer> servers,
 		IList<OpenApiSecurityRequirement>? globalSecurity)
 	{
-		if (!string.IsNullOrEmpty(_options.ApiGatewayBaseUrl))
+		bool usesGateway = !string.IsNullOrEmpty(_options.ApiGatewayBaseUrl);
+		bool hasOwnServers = operation.Servers is { Count: > 0 } || pathItem.Servers is { Count: > 0 };
+
+		if (usesGateway)
 			operation.Servers?.Clear();
-		else if (server is not null && operation.Servers is not { Count: > 0 } && pathItem.Servers is not { Count: > 0 })
-			operation.Servers = [server];
+		else if (!hasOwnServers && servers.Count > 0)
+			operation.Servers = servers;
 
 		// An empty list means that the operation is public.
 		operation.Security ??= globalSecurity;

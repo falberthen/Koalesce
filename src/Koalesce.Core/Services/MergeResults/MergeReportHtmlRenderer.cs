@@ -112,8 +112,8 @@ public static class MergeReportHtmlRenderer
 			"These paths are not in the merged document.",
 			Table("Excluded Paths", ["Path", "API", "Pattern"], removals.ExcludedPaths,
 				item => Row(Code(item.Path), Escape(item.Api), Code(item.Pattern))),
-			Table("Skipped Paths (Duplicates)", ["Path", "API"], removals.SkippedPaths,
-				item => Row(Code(item.Path), Escape(item.Api))));
+			Table("Skipped Paths (Duplicates)", ["Path", "Method", "API"], removals.SkippedPaths,
+				item => Row(Code(item.Path), Escape(item.Method), Escape(item.Api))));
 
 	/// <summary>
 	/// Wraps tables in a section with a title and a description.

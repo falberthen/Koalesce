@@ -6,6 +6,24 @@ All notable changes to **Koalesce** will be documented in this file.
 
 ---
 
+## [1.0.0-beta.12] - Unreleased
+
+### Fixed
+
+- **Nullable fields**: `nullable: true` in OpenAPI 3.1 and 3.2 sources is no longer lost.
+- **Servers**: All servers of a source are now kept, with their `variables`. Previously, only the first one was kept, without its variables.
+- **Paths shared by sources**: Operations with different methods in the same path are now all kept. Only the same path and method is a conflict. Previously, the whole path of the later source was skipped.
+- **Untagged operations**: They no longer receive every tag declared in their source.
+- **Empty values**: `default: {}`, `example: {}`, and examples of schemas that accept several types are now kept. Blank values in YAML examples, defaults and extensions remain `null`, instead of becoming empty text.
+- **Cache**: A document merged while a source was unavailable is now cached only for `MinExpirationSeconds`.
+
+### Changed
+
+- **Merge report**: Each entry of `skippedPaths` now has a `method` field.
+- **Load failures**: The merge report and the logs now show a short reason, such as `File not found` or `Connection failed`.
+
+---
+
 ## [1.0.0-beta.11] - 2026-12-26
 
 ### Security

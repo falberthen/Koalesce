@@ -1,0 +1,24 @@
+{
+  "openapi": "3.0.1",
+  "info": { "title": "Reader API", "version": "v1" },
+  "servers": [
+    { "url": "https://reader.test" },
+    { "url": "https://reader-backup.test" }
+  ],
+  "paths": {
+    "/api/notes/{id}": {
+      "parameters": [
+        { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+        { "name": "X-Reader", "in": "header", "schema": { "type": "string" } }
+      ],
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "type": "object" }, "example": {} } }
+          }
+        }
+      }
+    }
+  }
+}

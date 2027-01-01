@@ -103,8 +103,9 @@ public class KoalesceMiddleware
 				document = result.SerializedDocument;
 				_lastReport = result.Report ?? _lastReport;
 
+				bool isPartial = result.FailedCount > 0;
 				if (!_cacheOptions.DisableCache)
-					_cache.Set(_mergedEndpoint!, document, BuildCacheEntryOptions());
+					_cache.Set(_mergedEndpoint!, document, BuildCacheEntryOptions(isPartial));
 			}
 
 			await WriteAsync(context, _documentContentType, document!);
@@ -134,9 +135,16 @@ public class KoalesceMiddleware
 
 	/// <summary>
 	/// Creates the cache settings, respecting the minimum expiration.
+	/// A partial document expires soon, because the failed source may be available again.
 	/// </summary>
-	private MemoryCacheEntryOptions BuildCacheEntryOptions()
+	private MemoryCacheEntryOptions BuildCacheEntryOptions(bool isPartial)
 	{
+		if (isPartial)
+		{
+			var shortExpiration = TimeSpan.FromSeconds(Math.Max(_cacheOptions.MinExpirationSeconds, 1));
+			return new MemoryCacheEntryOptions().SetAbsoluteExpiration(shortExpiration);
+		}
+
 		var safeAbsoluteExpiration = Math.Max(
 			_cacheOptions.AbsoluteExpirationSeconds,
 			_cacheOptions.MinExpirationSeconds);

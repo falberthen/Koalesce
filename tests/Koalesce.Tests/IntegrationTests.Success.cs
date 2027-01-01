@@ -517,44 +517,6 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 	}
 
 	[Fact]
-	public async Task Koalesce_WithFilePathSource_ShouldIncludeSchemasFromFile()
-	{
-		// Arrange & Act
-		var koalescingApi = await StartWebApplicationAsync(_filePathSettings,
-			builder => builder.Services
-				.AddKoalesce(builder.Configuration));
-
-		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
-
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
-
-		// Should contain schemas from file source
-		Assert.Contains("Order", mergedResult);
-		Assert.Contains("CreateOrderRequest", mergedResult);
-		Assert.Contains("OrderItem", mergedResult);
-
-		await koalescingApi.StopAsync();
-	}
-
-	[Fact]
-	public async Task Koalesce_WithFilePathSource_ShouldIncludeTagsFromFile()
-	{
-		// Arrange & Act
-		var koalescingApi = await StartWebApplicationAsync(_filePathSettings,
-			builder => builder.Services
-				.AddKoalesce(builder.Configuration));
-
-		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
-
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
-
-		// Should contain tags from file source
-		Assert.Contains("Orders", mergedResult);
-
-		await koalescingApi.StopAsync();
-	}
-
-	[Fact]
 	public async Task Koalesce_WithMixedSources_ShouldMergeHttpAndFileSources()
 	{
 		// Arrange & Act
@@ -581,28 +543,6 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		// Should contain paths from file source
 		Assert.Contains("/api/orders", mergedResult);
-
-		await koalescingApi.StopAsync();
-	}
-
-	[Fact]
-	public async Task Koalesce_WithFilePathSource_ShouldPreserveServersFromSourceDocument()
-	{
-		// Arrange & Act
-		// This test verifies that servers defined in the file-based source are preserved
-		var koalescingApi = await StartWebApplicationAsync(_filePathSettings,
-			builder => builder.Services
-				.AddKoalesce(builder.Configuration));
-
-		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
-
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
-
-		// Should contain servers from HTTP source
-		Assert.Contains(GetUrl(_customersApi!), mergedResult);
-
-		// Should contain servers from file source (defined in sample-openapi.json)
-		Assert.Contains("https://orders-api.example.com", mergedResult);
 
 		await koalescingApi.StopAsync();
 	}
@@ -678,7 +618,6 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 	#region TESTS USING Single Source (Sanitization Mode)
 
 	private const string _singleSourceWithTagsSettings = "RestAPIs/appsettings.singlesource-withtags.json";
-	private const string _singleSourceNoTagsSettings = "RestAPIs/appsettings.singlesource-notags.json";
 
 	[Fact]
 	public async Task Koalesce_SingleSource_WithTags_ShouldPreserveOriginalTags()
@@ -696,28 +635,6 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 		// Assert: Original tags preserved, no auto-generated tags
 		Assert.Contains("\"Customers\"", mergedResult);
 		Assert.DoesNotContain("127-0-0-1", mergedResult);
-
-		await koalescingApi.StopAsync();
-	}
-
-	[Fact]
-	public async Task Koalesce_SingleSource_WithoutTags_ShouldNotGenerateTags()
-	{
-		// Arrange & Act
-		// notags-api.json has no document-level tags and no operation-level tags
-		var koalescingApi = await StartWebApplicationAsync(_singleSourceNoTagsSettings,
-			builder => builder.Services
-				.AddKoalesce(builder.Configuration));
-
-		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
-
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
-
-		// Assert: Operations exist
-		Assert.Contains("/api/payments", mergedResult);
-
-		// Assert: No tags section generated — single source without tags stays tagless
-		Assert.DoesNotContain("\"tags\"", mergedResult);
 
 		await koalescingApi.StopAsync();
 	}

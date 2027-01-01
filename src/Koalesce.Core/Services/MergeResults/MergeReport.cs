@@ -104,10 +104,11 @@ public record MergeReportExcludedPath
 }
 
 /// <summary>
-/// A path skipped because another source already defines it.
+/// An operation skipped because another source already defines it.
 /// </summary>
 public record MergeReportSkippedPath
 {
 	public string Path { get; init; } = string.Empty;
+	public string Method { get; init; } = string.Empty;
 	public string Api { get; init; } = string.Empty;
 }

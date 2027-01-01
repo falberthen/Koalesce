@@ -44,8 +44,20 @@
           "kind": {
             "type": "string",
             "const": "express"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "precision": 2
+          },
+          "window": {
+            "$ref": "#/components/schemas/Window",
+            "nullable": true
           }
         }
+      },
+      "Window": {
+        "type": "string"
       }
     }
   }

@@ -42,6 +42,7 @@ internal partial class OpenApiDefinitionLoader
 				: await FetchAsync(location);
 
 			var document = await ParseAsync(content, location);
+			SchemaPreservation.KeepUnrecognizedKeywords(document);
 			string normalized = await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2);
 			return (new LoadedSource(source, JsonNode.Parse(normalized)!.AsObject()), null);
 		}
@@ -86,16 +87,20 @@ internal partial class OpenApiDefinitionLoader
 		using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
 		var result = await OpenApiDocument.LoadAsync(stream, location.GetFormatFromLocation(), _readerSettings);
 
-		if (result.Document?.Paths is not { Count: > 0 })
+		if (result is not { Document.Paths.Count: > 0, Diagnostic: { } diagnostic })
 			throw new InvalidDataException("No paths found");
 
-		foreach (var error in result.Diagnostic?.Errors ?? [])
+		foreach (var error in diagnostic.Errors)
 			_logger.LogWarning("OpenAPI parsing warning at {Location}: {Message}", location, error.Message);
 
 		// The first read has already enforced the size and nesting limits of the library.
-		var specification = result.Diagnostic?.Format == OpenApiConstants.Yaml ? ReadYaml(content) : JsonNode.Parse(content);
+		bool isYaml = diagnostic.Format == OpenApiConstants.Yaml;
+		bool hasEmptyValues = false;
+		var specification = isYaml ? ReadYaml(content, out hasEmptyValues) : JsonNode.Parse(content);
+		bool hasPreservedValues = SchemaPreservation.Preserve(specification, diagnostic.SpecificationVersion);
 
-		return SchemaPreservation.Mark(specification)
+		bool hasChanged = hasEmptyValues || hasPreservedValues;
+		return hasChanged
 			? OpenApiDocument.Parse(specification!.ToJsonString(), OpenApiConstants.Json).Document!
 			: result.Document;
 	}
@@ -103,12 +108,58 @@ internal partial class OpenApiDefinitionLoader
 	/// <summary>
 	/// Converts a YAML document to JSON.
 	/// </summary>
-	private static JsonNode ReadYaml(string content)
+	/// <param name="content">The YAML document.</param>
+	/// <param name="hasEmptyValues">True when the document has empty values, which mean null in YAML.</param>
+	private static JsonNode ReadYaml(string content, out bool hasEmptyValues)
 	{
 		var yaml = new YamlStream();
 		yaml.Load(new StringReader(content));
+		hasEmptyValues = FillEmptyValues(yaml.Documents[0].RootNode, isLiteral: false);
 		return yaml.Documents[0].ToJsonNode();
 	}
+
+	/// <summary>
+	/// Writes null in the empty values of examples, enums and other user data, which the library reads as text.
+	/// </summary>
+	/// <returns>True when at least one value was empty.</returns>
+	private static bool FillEmptyValues(YamlNode node, bool isLiteral)
+	{
+		if (node is YamlScalarNode scalar)
+			return isLiteral && FillEmptyValue(scalar);
+
+		bool hasEmptyValues = false;
+
+		if (node is YamlSequenceNode list)
+		{
+			foreach (var item in list.Children)
+				hasEmptyValues |= FillEmptyValues(item, isLiteral);
+		}
+		else if (node is YamlMappingNode map)
+		{
+			foreach (var (key, value) in map.Children)
+				hasEmptyValues |= FillEmptyValues(value, isLiteral || IsLiteral(key, value));
+		}
+
+		return hasEmptyValues;
+	}
+
+	/// <summary>
+	/// Writes null in a value that is empty and has no quotes.
+	/// </summary>
+	private static bool FillEmptyValue(YamlScalarNode scalar)
+	{
+		bool isEmpty = scalar is { Style: ScalarStyle.Plain, Value: "" };
+		if (isEmpty)
+			scalar.Value = OpenApiConstants.Null;
+
+		return isEmpty;
+	}
+
+	/// <summary>
+	/// Indicates whether a YAML field holds user data.
+	/// </summary>
+	private static bool IsLiteral(YamlNode key, YamlNode value) =>
+		key is YamlScalarNode { Value: { } name } && SpecificationWalker.IsLiteral(name, value is YamlSequenceNode);
 
 	// Other exceptions may expose internal details, and this message is shown in the report.
 	/// <summary>
