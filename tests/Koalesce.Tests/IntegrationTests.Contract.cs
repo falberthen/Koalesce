@@ -206,9 +206,9 @@ public partial class IntegrationTests
 	#region TESTS USING Output Format
 
 	[Theory]
-	[InlineData("3.0.1", true)]
-	[InlineData("3.1.0", false)]
-	[InlineData("3.2.0", false)]
+	[InlineData(OpenApi30, true)]
+	[InlineData(OpenApi31, false)]
+	[InlineData(OpenApi32, false)]
 	public async Task Koalesce_WhenOpenApiVersionIsSet_ShouldUseTheSyntaxOfThatVersion(string version, bool usesNullableKeyword)
 	{
 		// Arrange & Act
@@ -222,9 +222,9 @@ public partial class IntegrationTests
 	}
 
 	[Theory]
-	[InlineData("3.0.1")]
-	[InlineData("3.1.0")]
-	[InlineData("3.2.0")]
+	[InlineData(OpenApi30)]
+	[InlineData(OpenApi31)]
+	[InlineData(OpenApi32)]
 	public async Task Koalesce_WhenNullableSchemaHasNoType_ShouldKeepItNullable(string version)
 	{
 		// Arrange & Act
@@ -234,7 +234,7 @@ public partial class IntegrationTests
 		var invoice = document["components"]!["schemas"]!["Invoice"]!["properties"]!;
 		Assert.DoesNotContain("x-koalesce", document.ToJsonString());
 
-		if (version.StartsWith("3.0"))
+		if (version == OpenApi30)
 		{
 			Assert.All(["address", "shipping", "status", "reference"], name => Assert.True((bool?)invoice[name]!["nullable"]));
 			Assert.Equal("#/components/schemas/Address", (string?)invoice["address"]!["allOf"]![0]!["$ref"]);
@@ -255,8 +255,8 @@ public partial class IntegrationTests
 	}
 
 	[Theory]
-	[InlineData("3.0.1")]
-	[InlineData("3.1.0")]
+	[InlineData(OpenApi30)]
+	[InlineData(OpenApi31)]
 	public async Task Koalesce_WhenSchemaHasConstantValue_ShouldKeepItsType(string version)
 	{
 		// Arrange & Act
@@ -268,11 +268,11 @@ public partial class IntegrationTests
 		Assert.Equal("\"express\"", GetConstant(delivery["kind"]!));
 
 		string? GetConstant(JsonNode schema) =>
-			(version.StartsWith("3.0") ? schema["enum"]?.AsArray().Single() : schema["const"])?.ToJsonString();
+			(version == OpenApi30 ? schema["enum"]?.AsArray().Single() : schema["const"])?.ToJsonString();
 	}
 
 	[Theory]
-	[InlineData("/swagger/v1/contract.json", "application/json")]
+	[InlineData("/swagger/v1/contract.json", MediaTypeNames.Application.Json)]
 	[InlineData("/swagger/v1/contract.yaml", "application/yaml")]
 	public async Task Koalesce_WhenMergedEndpointHasExtension_ShouldReturnMatchingContentType(string endpoint, string contentType)
 	{

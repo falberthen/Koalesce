@@ -55,7 +55,7 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 			{
 				new ApiSource { Url = "https://localhost:5001/v1/apidefinition.json" }
@@ -86,10 +86,10 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedDocumentPath = "/v1/mergedapidefinition.json",
+				MergedDocumentPath = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" }
+					new { Url = _api1Url }
 				},
 				ApiGatewayBaseUrl = "localhost:5000" // Invalid URL (no scheme http/https)
 			}
@@ -119,10 +119,10 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedDocumentPath = "/v1/mergedapidefinition.json",
+				MergedDocumentPath = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" }
+					new { Url = _api1Url }
 				},
 				ApiGatewayBaseUrl = "" // Empty = Aggregation Mode
 			}

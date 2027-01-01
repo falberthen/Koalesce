@@ -11,11 +11,11 @@ public class ExtensionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
-					new ApiSource { Url = "https://api1.com/v1/apidefinition.json" },
-					new ApiSource { Url = "https://api2.com/v1/apidefinition.json" }
+					new ApiSource { Url = _api1Url },
+					new ApiSource { Url = _api2Url }
 				}
 			}
 		};
@@ -34,10 +34,10 @@ public class ExtensionsUnitTests : KoalesceUnitTestBase
 
 		var options = optionsWrapper.Value;
 
-		Assert.Equal("/v1/mergedapidefinition.json", options.MergedEndpoint);
+		Assert.Equal(_mergedEndpoint, options.MergedEndpoint);
 		Assert.Equal(2, options.Sources.Count);
-		Assert.Equal("https://api1.com/v1/apidefinition.json", options.Sources[0].Url);
-		Assert.Equal("https://api2.com/v1/apidefinition.json", options.Sources[1].Url);
+		Assert.Equal(_api1Url, options.Sources[0].Url);
+		Assert.Equal(_api2Url, options.Sources[1].Url);
 	}
 
 	[Fact]
@@ -48,10 +48,10 @@ public class ExtensionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
-					new ApiSource { Url = "https://api1.com/v1/apidefinition.json" }
+					new ApiSource { Url = _api1Url }
 				}
 			}
 		};
@@ -78,10 +78,10 @@ public class ExtensionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
-					new ApiSource { Url = "https://api1.com/v1/apidefinition.json" }
+					new ApiSource { Url = _api1Url }
 				}
 			}
 		};

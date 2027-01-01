@@ -5,8 +5,6 @@ namespace Koalesce.Core;
 /// </summary>
 public class KoalesceMiddleware
 {
-	private const string JsonContentType = "application/json";
-
 	private readonly string? _mergedEndpoint;
 	private readonly string? _mergeReportEndpoint;
 	private readonly bool _reportAsHtml;
@@ -55,7 +53,7 @@ public class KoalesceMiddleware
 		_reportAsHtml = _mergeReportEndpoint?.EndsWith(".html", StringComparison.OrdinalIgnoreCase) == true;
 		_documentContentType = Path.GetExtension(_mergedEndpoint)?.ToLowerInvariant() is ".yaml" or ".yml"
 			? "application/yaml"
-			: JsonContentType;
+			: MediaTypeNames.Application.Json;
 	}
 
 	/// <summary>
@@ -83,12 +81,12 @@ public class KoalesceMiddleware
 
 		if (_reportAsHtml)
 		{
-			return WriteAsync(context, "text/html; charset=utf-8", report is null
+			return WriteAsync(context, $"{MediaTypeNames.Text.Html}; charset=utf-8", report is null
 				? "<html><body><p>No merge has been performed yet.</p></body></html>"
 				: MergeReportHtmlRenderer.Render(report));
 		}
 
-		return WriteAsync(context, JsonContentType, report is null ? "{}" : JsonSerializer.Serialize(report, _reportJsonOptions));
+		return WriteAsync(context, MediaTypeNames.Application.Json, report is null ? "{}" : JsonSerializer.Serialize(report, _reportJsonOptions));
 	}
 
 	/// <summary>
@@ -116,7 +114,7 @@ public class KoalesceMiddleware
 			_logger.LogError(ex, "Failed to generate Koalesced specification.");
 			context.Response.StatusCode = StatusCodes.Status500InternalServerError;
 
-			await WriteAsync(context, JsonContentType, JsonSerializer.Serialize(new
+			await WriteAsync(context, MediaTypeNames.Application.Json, JsonSerializer.Serialize(new
 			{
 				error = "Failed to Koalesce API specifications.",
 				message = "An error occurred while generating the merged OpenAPI specification. Check server logs for details.",

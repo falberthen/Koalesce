@@ -9,6 +9,7 @@ global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Options;
 global using System.Net;
+global using System.Net.Mime;
 global using System.Text;
 global using Koalesce.Core.Options;
 global using Koalesce.Options;

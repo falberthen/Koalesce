@@ -68,7 +68,7 @@ public class ProductsApi
                ]
             }
             """;
-			return Results.Text(json, "application/json");
+			return Results.Text(json, MediaTypeNames.Application.Json);
 		});
 
 		return app;

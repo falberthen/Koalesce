@@ -3,8 +3,6 @@
 [Collection("Koalesce Core Middleware Cache Unit Tests")]
 public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 {
-	private const string _MergedEndpoint = "/mergedapidefinition.json";
-
 	[Fact]
 	public async Task Koalesce_WhenDisableCacheIsTrue_ShouldAlwaysCallMergeService()
 	{
@@ -17,7 +15,7 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 
 		var cache = serviceProvider.GetRequiredService<IMemoryCache>();
 		var context = new DefaultHttpContext();
-		context.Request.Path = _MergedEndpoint;
+		context.Request.Path = _mergedEndpoint;
 
 		// Act
 		await middleware.InvokeAsync(context); // 1st call
@@ -25,7 +23,7 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 
 		// Assert
 		Assert.Equal(2, mergeService.CallCount); // Service called twice
-		Assert.False(cache.TryGetValue(_MergedEndpoint, out _)); // Cache empty
+		Assert.False(cache.TryGetValue(_mergedEndpoint, out _)); // Cache empty
 	}
 
 	[Fact]
@@ -46,7 +44,7 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 		var cache = serviceProvider.GetRequiredService<IMemoryCache>();
 
 		var context = new DefaultHttpContext();
-		context.Request.Path = _MergedEndpoint;
+		context.Request.Path = _mergedEndpoint;
 
 		// Act
 		await middleware.InvokeAsync(context); // 1st call (Miss)
@@ -54,7 +52,7 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 
 		// Assert
 		Assert.Equal(1, mergeService.CallCount); // Service called once
-		Assert.True(cache.TryGetValue(_MergedEndpoint, out _)); // Item in cache
+		Assert.True(cache.TryGetValue(_mergedEndpoint, out _)); // Item in cache
 	}
 
 	[Fact]
@@ -74,7 +72,7 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 		var middleware = CreateMiddlewareFromContainer(serviceProvider);
 
 		var context = new DefaultHttpContext();
-		context.Request.Path = _MergedEndpoint;
+		context.Request.Path = _mergedEndpoint;
 
 		// Act 1: Initial Call
 		await middleware.InvokeAsync(context);
@@ -106,11 +104,11 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = _MergedEndpoint,
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" },
-					new { Url = "https://api2.com/v1/apidefinition.json" }
+					new { Url = _api1Url },
+					new { Url = _api2Url }
 				},
 				Cache = cacheOptions
 			}
