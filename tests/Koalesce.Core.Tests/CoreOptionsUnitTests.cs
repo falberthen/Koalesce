@@ -66,10 +66,10 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
-					new ApiSource { Url = "https://api1.com/v1/apidefinition.json" },
+					new ApiSource { Url = _api1Url },
 					new ApiSource { Url = "localhost:8002/v1/apidefinition.json" } // Invalid URL (missing scheme)
                 }
 			}
@@ -102,10 +102,10 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" }
+					new { Url = _api1Url }
 				}
 			}
 		};
@@ -132,10 +132,10 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" }
+					new { Url = _api1Url }
 				},
 				SchemaConflictPattern = "{SchemaName}_{Prefix}"
 			}
@@ -167,10 +167,10 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" }
+					new { Url = _api1Url }
 				},
 				SchemaConflictPattern = invalidPattern
 			}
@@ -204,12 +204,12 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 			{
 				new ApiSource
 				{
-					Url = "https://api1.com/v1/apidefinition.json",
+					Url = _api1Url,
 					ExcludePaths = new List<string> { "" }
 				}
 			}
@@ -240,12 +240,12 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 			{
 				new ApiSource
 				{
-					Url = "https://api1.com/v1/apidefinition.json",
+					Url = _api1Url,
 					ExcludePaths = new List<string> { "api/admin" }
 				}
 			}
@@ -280,12 +280,12 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 			{
 				new ApiSource
 				{
-					Url = "https://api1.com/v1/apidefinition.json",
+					Url = _api1Url,
 					ExcludePaths = new List<string> { invalidPath }
 				}
 			}
@@ -325,12 +325,12 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 			{
 				new ApiSource
 				{
-					Url = "https://api1.com/v1/apidefinition.json",
+					Url = _api1Url,
 					ExcludePaths = new List<string> { validPath }
 				}
 			}
@@ -362,17 +362,17 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
 					new ApiSource
 					{
-						Url = "https://api1.com/v1/apidefinition.json",
+						Url = _api1Url,
 						VirtualPrefix = "/inventory"
 					},
 					new ApiSource
 					{
-						Url = "https://api2.com/v1/apidefinition.json",
+						Url = _api2Url,
 						VirtualPrefix = "/inventory"  // Duplicate!
 					}
 				}
@@ -404,17 +404,17 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
 					new ApiSource
 					{
-						Url = "https://api1.com/v1/apidefinition.json",
+						Url = _api1Url,
 						VirtualPrefix = "/Inventory"
 					},
 					new ApiSource
 					{
-						Url = "https://api2.com/v1/apidefinition.json",
+						Url = _api2Url,
 						VirtualPrefix = "/inventory"  // Same prefix, different casing
 					}
 				}
@@ -445,17 +445,17 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
 					new ApiSource
 					{
-						Url = "https://api1.com/v1/apidefinition.json",
+						Url = _api1Url,
 						VirtualPrefix = "/inventory"
 					},
 					new ApiSource
 					{
-						Url = "https://api2.com/v1/apidefinition.json",
+						Url = _api2Url,
 						VirtualPrefix = "/products"
 					}
 				}
@@ -483,17 +483,17 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
 					new ApiSource
 					{
-						Url = "https://api1.com/v1/apidefinition.json",
+						Url = _api1Url,
 						VirtualPrefix = null
 					},
 					new ApiSource
 					{
-						Url = "https://api2.com/v1/apidefinition.json",
+						Url = _api2Url,
 						VirtualPrefix = ""  // Empty should be treated as "no prefix"
 					},
 					new ApiSource
@@ -530,10 +530,10 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" }
+					new { Url = _api1Url }
 				}
 			}
 		};
@@ -560,10 +560,10 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" }
+					new { Url = _api1Url }
 				},
 				HttpTimeoutSeconds = 30
 			}
@@ -594,10 +594,10 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
-					new { Url = "https://api1.com/v1/apidefinition.json" }
+					new { Url = _api1Url }
 				},
 				HttpTimeoutSeconds = invalidTimeout
 			}
@@ -631,12 +631,12 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
-					new ApiSource { Url = "https://api1.com/v1/apidefinition.json" },
-					new ApiSource { Url = "https://api2.com/v1/apidefinition.json" },
-					new ApiSource { Url = "https://api1.com/v1/apidefinition.json" } // Duplicate!
+					new ApiSource { Url = _api1Url },
+					new ApiSource { Url = _api2Url },
+					new ApiSource { Url = _api1Url } // Duplicate!
 				}
 			}
 		};
@@ -666,11 +666,11 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
 					new ApiSource { Url = "https://API1.COM/v1/apidefinition.json" },
-					new ApiSource { Url = "https://api1.com/v1/apidefinition.json" } // Same URL, different casing
+					new ApiSource { Url = _api1Url } // Same URL, different casing
 				}
 			}
 		};
@@ -702,7 +702,7 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 			{
 				Koalesce = new CoreOptions
 				{
-					MergedEndpoint = "/v1/mergedapidefinition.json",
+					MergedEndpoint = _mergedEndpoint,
 					Sources = new List<ApiSource>
 					{
 						new ApiSource { FilePath = tempFile },
@@ -740,11 +740,11 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new CoreOptions
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new List<ApiSource>
 				{
-					new ApiSource { Url = "https://api1.com/v1/apidefinition.json" },
-					new ApiSource { Url = "https://api2.com/v1/apidefinition.json" },
+					new ApiSource { Url = _api1Url },
+					new ApiSource { Url = _api2Url },
 					new ApiSource { Url = "https://api3.com/v1/apidefinition.json" }
 				}
 			}
@@ -775,12 +775,12 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
 					new
 					{
-						Url = "https://api1.com/v1/apidefinition.json",
+						Url = _api1Url,
 						FilePath = "C:/specs/api.json"
 					}
 				}
@@ -811,7 +811,7 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = "/v1/mergedapidefinition.json",
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
 					new { VirtualPrefix = "/api" } // Neither Url nor FilePath
