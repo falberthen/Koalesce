@@ -9,7 +9,6 @@ public class IntegrationTests : KoalesceIntegrationTestBase
 	private static readonly string _outputFileName = $"apigateway-cli-output-{Guid.NewGuid()}.json";
 	private static readonly string _outputPath = Path.Combine(Path.GetTempPath(), _outputFileName);
 	private readonly string _configPath = Path.Combine(Path.GetTempPath(), $"koalesce-cli-config-{Guid.NewGuid()}.json");
-	private const string _appSettings = "RestAPIs/appsettings.openapi.json";
 
 	[Fact]
 	public async Task KoalesceForOpenAPICLI_WhenRunWithValidConfig_ShouldMergeOpenAPIRoutes()

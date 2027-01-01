@@ -58,7 +58,7 @@ public class InventoryApi
                 ]
             }
             """;
-			return Results.Text(json, "application/json");
+			return Results.Text(json, MediaTypeNames.Application.Json);
 		});
 
 		return app;

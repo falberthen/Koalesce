@@ -2,7 +2,7 @@
 
 public partial class IntegrationTests : KoalesceIntegrationTestBase
 {
-	private const string _appSettings = "RestAPIs/appsettings.openapi.json";
+	private const string _emptyResponseMessage = "Merged API response is empty!";
 	private const string _mergedOpenApiPath = "/swagger/v1/swagger.json";
 
 	private const string _apiGatewaySettings = "RestAPIs/appsettings.apigateway.json";
@@ -18,7 +18,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 		Assert.Contains("/api/customers", mergedResult);
 		Assert.Contains("/api/products", mergedResult);
 
@@ -54,7 +54,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 		Assert.Contains(GetUrl(_customersApi!), mergedResult);
 		Assert.Contains(GetUrl(_productsApi!), mergedResult);
 
@@ -117,7 +117,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 		var mergedResult = await _httpClient.GetStringAsync(_mergedApiGatewayPath);
 
 		// Ensure API response is not empty
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		//  Validate that only the API Gateway server is present
 		Assert.Contains("\"servers\"", mergedResult);
@@ -288,7 +288,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedExcludePathsPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// The "/api/customers" (list all) should still be present
 		Assert.Contains("/api/customers", mergedResult);
@@ -329,7 +329,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// The "/api/customers" (exact match) should be excluded by wildcard
 		Assert.DoesNotContain("\"/api/customers\":", mergedResult);
@@ -366,7 +366,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// The "/api/customers" (exact match) should be excluded by leading wildcard
 		Assert.DoesNotContain("\"/api/customers\":", mergedResult);
@@ -403,7 +403,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Customers source tags should be prefixed
 		Assert.Contains("CustomerService - Customers", mergedResult);
@@ -504,7 +504,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Should contain paths from HTTP source
 		Assert.Contains("/api/customers", mergedResult);
@@ -526,7 +526,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Should contain schemas from file source
 		Assert.Contains("Order", mergedResult);
@@ -546,7 +546,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Should contain tags from file source
 		Assert.Contains("Orders", mergedResult);
@@ -573,7 +573,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Should contain paths from HTTP sources
 		Assert.Contains("/api/customers", mergedResult);
@@ -596,7 +596,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Should contain servers from HTTP source
 		Assert.Contains(GetUrl(_customersApi!), mergedResult);
@@ -691,7 +691,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Assert: Original tags preserved, no auto-generated tags
 		Assert.Contains("\"Customers\"", mergedResult);
@@ -711,7 +711,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Assert: Operations exist
 		Assert.Contains("/api/payments", mergedResult);
@@ -742,7 +742,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 		var mergedResult = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 
-		Assert.False(string.IsNullOrWhiteSpace(mergedResult), "Merged API response is empty!");
+		Assert.False(string.IsNullOrWhiteSpace(mergedResult), _emptyResponseMessage);
 
 		// Assert: Tags are prefixed
 		Assert.Contains("Legacy - Customers", mergedResult);

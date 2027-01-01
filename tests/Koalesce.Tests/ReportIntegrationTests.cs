@@ -17,7 +17,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	public async Task Report_BeforeMerge_ShouldReturnEmptyJson()
 	{
 		// Arrange: start app but do NOT hit the merged endpoint
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
@@ -40,7 +40,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task Report_StandardMerge_ShouldContainCorrectSourceCounts()
 	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
@@ -62,7 +62,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task Report_StandardMerge_ShouldTrackPathsMerged()
 	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
@@ -81,7 +81,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	public async Task Report_StandardMerge_ShouldTrackSchemaConflicts()
 	{
 		// Products and Inventory both define "Product" schema — conflict resolved by renaming
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
@@ -102,7 +102,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task Report_StandardMerge_ShouldHaveTimestamp()
 	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
@@ -120,7 +120,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task Report_StandardMerge_ShouldOmitEmptySections()
 	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
@@ -222,7 +222,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task Report_Endpoint_ShouldReturnApplicationJson()
 	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
@@ -233,7 +233,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 		var response = await _httpClient.GetAsync(_reportEndpoint);
 
 		response.EnsureSuccessStatusCode();
-		Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+		Assert.Equal(MediaTypeNames.Application.Json, response.Content.Headers.ContentType?.MediaType);
 
 		await koalescingApi.StopAsync();
 	}
@@ -241,7 +241,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task Report_HtmlEndpoint_ShouldReturnHtml()
 	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
@@ -252,7 +252,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 		var response = await _httpClient.GetAsync(_reportHtmlEndpoint);
 
 		response.EnsureSuccessStatusCode();
-		Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+		Assert.Equal(MediaTypeNames.Text.Html, response.Content.Headers.ContentType?.MediaType);
 
 		var html = await response.Content.ReadAsStringAsync();
 		Assert.Contains("Koalesce Merge Report", html);
@@ -264,7 +264,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task Report_WhenEndpointNotConfigured_ShouldReturn404()
 	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration));
 
@@ -278,7 +278,7 @@ public class ReportIntegrationTests : KoalesceIntegrationTestBase
 	[Fact]
 	public async Task Report_WithFailedSource_ShouldTrackFailedSources()
 	{
-		var koalescingApi = await StartWebApplicationAsync("RestAPIs/appsettings.openapi.json",
+		var koalescingApi = await StartWebApplicationAsync(_appSettings,
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{

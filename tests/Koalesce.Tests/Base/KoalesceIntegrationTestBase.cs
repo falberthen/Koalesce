@@ -6,6 +6,13 @@
 [Collection("Koalesce Integration Tests")]
 public abstract class KoalesceIntegrationTestBase : IAsyncLifetime
 {
+	// The library has no constants for these versions.
+	protected const string OpenApi30 = "3.0.1";
+	protected const string OpenApi31 = "3.1.0";
+	protected const string OpenApi32 = "3.2.0";
+
+	protected const string _appSettings = "RestAPIs/appsettings.openapi.json";
+
 	protected WebApplication? _customersApi;
 	protected WebApplication? _productsApi;
 	protected WebApplication? _inventoryApi;
