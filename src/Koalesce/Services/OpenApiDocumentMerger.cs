@@ -69,11 +69,10 @@ internal class OpenApiDocumentMerger(
 	{
 		var document = source.ToDocument();
 
-		var server = string.IsNullOrEmpty(_options.ApiGatewayBaseUrl)
-			? MergeServers(source, document, target.Servers!)
-			: null;
+		bool usesGateway = !string.IsNullOrEmpty(_options.ApiGatewayBaseUrl);
+		var servers = usesGateway ? [] : MergeServers(source, document, target.Servers!);
 
-		pathMerger.MergePaths(source, document, target.Paths, server, report);
+		pathMerger.MergePaths(source, document, target.Paths, servers, report);
 		MergeComponents(document.Components, target.Components!);
 		MergeTags(source.Options, document, target);
 	}
@@ -81,13 +80,14 @@ internal class OpenApiDocumentMerger(
 	/// <summary>
 	/// Adds the servers of a source, or its URL when it declares none.
 	/// </summary>
-	/// <returns>The server that hosts the operations of the source.</returns>
-	private static OpenApiServer? MergeServers(LoadedSource source, OpenApiDocument document, IList<OpenApiServer> target)
+	/// <returns>The servers that host the operations of the source.</returns>
+	private static IList<OpenApiServer> MergeServers(LoadedSource source, OpenApiDocument document, IList<OpenApiServer> target)
 	{
 		string description = $"{source.ApiName} ({source.ApiVersion})";
-		var servers = document.Servers?
-			.Select(server => new OpenApiServer { Url = server.Url, Description = server.Description ?? description })
-			.ToList() ?? [];
+		var servers = document.Servers ?? [];
+
+		foreach (var server in servers)
+			server.Description ??= description;
 
 		if (servers.Count == 0 && !string.IsNullOrWhiteSpace(source.Options.Url))
 		{
@@ -98,7 +98,7 @@ internal class OpenApiDocumentMerger(
 		foreach (var server in servers.Where(server => target.All(existing => existing.Url != server.Url)))
 			target.Add(server);
 
-		return servers.FirstOrDefault();
+		return servers;
 	}
 
 	/// <summary>
@@ -149,10 +149,7 @@ internal class OpenApiDocumentMerger(
 				target.Tags!.Add(tag);
 		}
 
-		// A single source keeps its untagged operations as they are.
-		List<string> defaultTags = documentTags.Count > 0
-			? [.. documentTags.Select(tag => tag.Name!)]
-			: _options.Sources.Count > 1 ? [source.PrefixTagsWith ?? GetDefaultTagName(source)] : [];
+		var defaultTags = GetDefaultTags(source, documentTags);
 
 		foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>()))
 		{
@@ -164,6 +161,20 @@ internal class OpenApiDocumentMerger(
 			foreach (var tag in operation.Tags.Where(tag => mergedNames.Add(tag.Name)))
 				target.Tags!.Add(new OpenApiTag { Name = tag.Name });
 		}
+	}
+
+	/// <summary>
+	/// Returns the tags of the operations that have none.
+	/// </summary>
+	private List<string> GetDefaultTags(ApiSource source, List<OpenApiTag> documentTags)
+	{
+		// With more than one tag, the group of an untagged operation is unknown.
+		bool hasSingleTag = documentTags.Count == 1;
+		if (hasSingleTag)
+			return [documentTags[0].Name!];
+
+		bool hasSingleSource = _options.Sources.Count <= 1;
+		return hasSingleSource ? [] : [source.PrefixTagsWith ?? GetDefaultTagName(source)];
 	}
 
 	/// <summary>

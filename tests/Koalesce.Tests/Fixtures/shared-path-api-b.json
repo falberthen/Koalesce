@@ -1,0 +1,17 @@
+{
+  "openapi": "3.0.1",
+  "info": { "title": "Writer API", "version": "v1" },
+  "servers": [
+    { "url": "https://writer.test" }
+  ],
+  "paths": {
+    "/api/notes/{id}": {
+      "parameters": [
+        { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+      ],
+      "post": {
+        "responses": { "201": { "description": "Created" } }
+      }
+    }
+  }
+}

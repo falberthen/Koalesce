@@ -56,10 +56,10 @@ internal class MergeReportBuilder
 		_excludedPaths.Add(new MergeReportExcludedPath { Path = path, Api = api, Pattern = pattern });
 
 	/// <summary>
-	/// Records a path that another source already defines.
+	/// Records an operation that another source already defines.
 	/// </summary>
-	public void AddSkippedPath(string path, string api) =>
-		_skippedPaths.Add(new MergeReportSkippedPath { Path = path, Api = api });
+	public void AddSkippedPath(string path, string method, string api) =>
+		_skippedPaths.Add(new MergeReportSkippedPath { Path = path, Method = method, Api = api });
 
 	/// <summary>
 	/// Counts a merged path.
@@ -89,7 +89,7 @@ internal class MergeReportBuilder
 				FailedSources = NullIfZero(_sources.Count - loadedCount),
 				TotalPathsMerged = NullIfZero(_totalPathsMerged),
 				PathsExcluded = excludedPaths?.Count,
-				PathsSkipped = skippedPaths?.Count,
+				PathsSkipped = skippedPaths?.DistinctBy(skipped => (skipped.Path, skipped.Api)).Count(),
 				SchemaConflictsResolved = schemaConflicts?.Count,
 				SchemasDeduplicated = schemaDeduplications?.Count,
 				SecuritySchemeConflictsResolved = securityConflicts?.Count,
