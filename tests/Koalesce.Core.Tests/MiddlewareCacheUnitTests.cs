@@ -94,6 +94,28 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 		Assert.Equal(1, mergeService.CallCount); // Still hit (Sliding worked)
 	}
 
+	[Fact]
+	public async Task Koalesce_WhenSourceFails_ShouldCacheOnlyForTheMinimumTime()
+	{
+		// Arrange
+		var mergeService = new DummyMergeService(new SourceLoadResult(new ApiSource(), IsLoaded: false));
+		var options = new CacheOptions { MinExpirationSeconds = 1 };
+
+		var middleware = CreateMiddlewareFromContainer(BuildServiceProvider(options, mergeService));
+
+		var context = new DefaultHttpContext();
+		context.Request.Path = _mergedEndpoint;
+
+		// Act & Assert
+		await middleware.InvokeAsync(context);
+		await middleware.InvokeAsync(context);
+		Assert.Equal(1, mergeService.CallCount);
+
+		await Task.Delay(1200);
+		await middleware.InvokeAsync(context);
+		Assert.Equal(2, mergeService.CallCount);
+	}
+
 	private IServiceProvider BuildServiceProvider(CacheOptions cacheOptions, DummyMergeService mergeService)
 	{
 		// Create a fresh ServiceCollection for each test to avoid cross-test pollution
@@ -139,7 +161,7 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 	/// <summary>
 	/// Dummy implementation of IKoalesceMergeService for testing
 	/// </summary>
-	private class DummyMergeService : IKoalesceMergeService
+	private class DummyMergeService(params SourceLoadResult[] sourceResults) : IKoalesceMergeService
 	{
 		public int CallCount { get; private set; }
 
@@ -148,7 +170,7 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 			CallCount++;
 			return Task.FromResult(new MergeResult(
 				"{\"openapi\":\"3.0.1\",\"info\":{\"title\":\"Merged API\",\"version\":\"1.0\"}}",
-				[])
+				sourceResults)
 			);
 		}
 	}
