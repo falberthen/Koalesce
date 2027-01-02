@@ -84,6 +84,24 @@ public static class KoalesceConsoleUI
 	}
 
 	/// <summary>
+	/// Prints a warning for each source that lost features in the conversion to OpenAPI 2.0.
+	/// </summary>
+	public static void PrintConversionLosses(IReadOnlyList<MergeReportSource> sources)
+	{
+		var sourcesWithLosses = sources.Where(source => source.ConversionLosses is not null).ToList();
+		if (sourcesWithLosses.Count == 0)
+			return;
+
+		foreach (var source in sourcesWithLosses)
+		{
+			string losses = string.Join(", ", source.ConversionLosses!);
+			_error.MarkupLineInterpolated($"[yellow]Warning: {source.Path} changed or lost in OpenAPI 2.0:[/] {losses}");
+		}
+
+		_error.WriteLine();
+	}
+
+	/// <summary>
 	/// Prints a written file.
 	/// </summary>
 	public static void PrintSuccess(string label, string path) =>

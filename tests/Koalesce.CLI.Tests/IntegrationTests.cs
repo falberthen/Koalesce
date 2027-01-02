@@ -148,6 +148,43 @@ public class CliStandaloneTests
 		Assert.Contains(expectedMessage, result.Output);
 	}
 
+	[Theory]
+	[InlineData(false, 1)]
+	[InlineData(true, 0)]
+	public async Task KoalesceForOpenAPICLI_WhenSourceHasNewerMajorVersion_ShouldConvertItOnlyWhenAllowed(
+		bool allowDowngrade, int expectedExitCode)
+	{
+		var directory = Directory.CreateTempSubdirectory("koalesce-cli-");
+
+		try
+		{
+			var configPath = Path.Combine(directory.FullName, "config.json");
+			var outputPath = Path.Combine(directory.FullName, "merged.json");
+
+			await File.WriteAllTextAsync(Path.Combine(directory.FullName, "orders.json"),
+				"""{ "openapi": "3.0.1", "info": { "title": "Orders", "version": "v1" }, "paths": { "/api/orders": { "get": { "parameters": [ { "name": "session", "in": "cookie", "schema": { "type": "string" } } ], "responses": { "200": { "description": "OK" } } } } } }""");
+			await File.WriteAllTextAsync(configPath,
+				$$"""{ "Koalesce": { "OpenApiVersion": "2.0", "AllowMajorVersionDowngrade": {{(allowDowngrade ? "true" : "false")}}, "Sources": [ { "FilePath": "orders.json" } ] } }""");
+
+			var result = await CliTestHelpers.RunKoalesceCliAsync(configPath, outputPath);
+
+			Assert.Equal(expectedExitCode, result.ExitCode);
+			Assert.Equal(allowDowngrade, File.Exists(outputPath));
+
+			string expectedMessage = allowDowngrade
+				? "Warning: orders.json changed or lost in OpenAPI 2.0: parameters in cookies"
+				: "Orders (3.0.1)";
+			Assert.Contains(expectedMessage, result.Output);
+
+			if (allowDowngrade)
+				Assert.Contains("\"swagger\": \"2.0\"", await File.ReadAllTextAsync(outputPath));
+		}
+		finally
+		{
+			directory.Delete(recursive: true);
+		}
+	}
+
 	[Fact]
 	public async Task KoalesceForOpenAPICLI_WhenOutputIsRedirected_ShouldNotStretchTheBanner()
 	{
