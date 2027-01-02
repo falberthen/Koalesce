@@ -83,6 +83,17 @@ public partial class IntegrationTests
 							"responses": { "200": { "description": "OK", "links": { "self": { "operationRef": "#/paths/~1orders/post" } } } }
 						}
 					},
+					"/customers": {
+						"get": {
+							"security": [{ "Login": [] }],
+							"responses": {
+								"200": {
+									"description": "OK",
+									"content": { "application/json": { "schema": { "properties": { "id": { "$ref": "#/components/schemas/Id" }, "name": { "$ref": "#/components/schemas/Name" } } } } }
+								}
+							}
+						}
+					},
 					"/internal": {
 						"get": {
 							"responses": {
@@ -92,7 +103,7 @@ public partial class IntegrationTests
 					}
 				},
 				"components": {
-					"schemas": { "Id": { "type": ["string", "integer"] }, "Name": { "type": ["string", "null"] } },
+					"schemas": { "Id": { "type": ["string", "integer"] }, "Name": { "type": ["string", "null"] }, "Unused": { "writeOnly": true } },
 					"securitySchemes": { "Login": { "type": "openIdConnect", "openIdConnectUrl": "https://shop.test/login" } }
 				}
 			}
@@ -112,7 +123,7 @@ public partial class IntegrationTests
 		string[] expected =
 		[
 			"oneOf or anyOf", "schemas with several types", "callbacks", "links", "parameters in cookies", "parameters with objects",
-			"different content for each format", "OpenID Connect, mutual TLS or several OAuth flows", "server variables", "servers with another address"
+			"different content for each format", "OpenID Connect or several OAuth flows", "server variables", "servers with another address"
 		];
 		Assert.Equal(expected, result.Report!.Sources[0].ConversionLosses);
 		Assert.Null(result.Report.Sources[1].ConversionLosses);
@@ -190,12 +201,94 @@ public partial class IntegrationTests
 		Assert.Null(result.Report!.Sources.Single().ConversionLosses);
 	}
 
+	[Theory]
+	[InlineData("""{ "url": "https://{shop}.test", "variables": { "shop": { "description": "Your shop" } } }""", "shop.test")]
+	[InlineData("""{ "url": "https://{shop}.test" }""", "shop.test")]
+	[InlineData("""{ "url": "https://{shop}.test", "variables": { "shop": { "default": "main" } } }""", "main.test")]
+	public async Task Koalesce_WhenOutputIsOpenApi2_ShouldWriteTheServerWithoutVariables(string server, string expectedHost)
+	{
+		// Arrange
+		string source = _simpleSource.Replace("""{ "url": "https://shop.test" }""", server);
+
+		// Act
+		var result = await MergeWithReportAsync(new() { [_ordersUrl] = source }, options =>
+		{
+			options.OpenApiVersion = "2.0";
+			options.AllowMajorVersionDowngrade = true;
+		});
+
+		// Assert
+		Assert.Equal(expectedHost, (string?)JsonNode.Parse(result.SerializedDocument)!["host"]);
+	}
+
+	[Fact]
+	public async Task Koalesce_WhenOutputIsOpenApi2_ShouldWriteFormsParametersAndResponsesThatAreValid()
+	{
+		// Arrange
+		string source = CreateSource("""
+			"parameters": [
+				{ "name": "status", "in": "query", "schema": { "anyOf": [{ "$ref": "#/components/schemas/Status" }, { "type": "null" }] } },
+				{ "name": "filter", "in": "query", "deprecated": true, "schema": { "type": "object", "properties": { "id": { "type": "string" } } } }
+			],
+			"requestBody": {
+				"content": {
+					"multipart/form-data": {
+						"schema": {
+							"allOf": [
+								{ "$ref": "#/components/schemas/Upload" },
+								{ "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }
+							]
+						}
+					}
+				}
+			},
+			"responses": {
+				"2XX": { "description": "OK", "headers": { "Limit": { "$ref": "#/components/headers/Limit" } } },
+				"4XX": { "description": "Error" }
+			}
+			""", """
+			"headers": { "Limit": { "required": true, "example": 5, "schema": { "type": "integer" } } },
+			"schemas": {
+				"Status": { "type": "string", "enum": ["open"] },
+				"Upload": { "type": "object", "properties": { "file": { "type": "string", "contentMediaType": "application/octet-stream" }, "data": { "type": "object" } } }
+			}
+			""", OpenApi31);
+
+		// Act
+		var (operation, losses, _) = await ConvertAsync(source, "2.0");
+
+		// Assert
+		AssertJson("""
+			[
+				{ "in": "query", "name": "status", "type": "string", "enum": ["open"], "x-nullable": true },
+				{ "in": "query", "name": "filter", "type": "string", "x-deprecated": true },
+				{ "in": "formData", "name": "file", "type": "file" },
+				{ "in": "formData", "name": "data", "type": "string" },
+				{ "in": "formData", "name": "name", "required": true, "type": "string" }
+			]
+			""", operation["parameters"]);
+		AssertJson("""
+			{
+				"200": { "description": "OK", "headers": { "Limit": { "type": "integer", "x-required": true, "x-example": 5 } } },
+				"default": { "description": "Error" }
+			}
+			""", operation["responses"]);
+		Assert.Equal(
+			["deprecated outside operations", "parameters with objects", "forms with objects or without fields", "response ranges such as 4XX", "contentMediaType"],
+			losses);
+	}
+
 	/// <summary>
 	/// Merges the specifications served at the given URLs and returns the document with its report.
 	/// </summary>
-	private static async Task<MergeResult> MergeWithReportAsync(Dictionary<string, string> files, Action<KoalesceOptions> configure)
+	private static async Task<MergeResult> MergeWithReportAsync(
+		Dictionary<string, string> files, Action<KoalesceOptions> configure, ILoggerProvider? log = null)
 	{
-		var services = new ServiceCollection().AddLogging();
+		var services = new ServiceCollection().AddLogging(logging =>
+		{
+			if (log is not null)
+				logging.AddProvider(log);
+		});
 		services.AddKoalesce(
 			new ConfigurationBuilder().AddJsonFile(_contractSettings).Build(),
 			options =>

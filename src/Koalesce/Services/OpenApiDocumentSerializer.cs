@@ -16,9 +16,8 @@ internal partial class OpenApiDocumentSerializer
 	{
 		_options = options.Value;
 
-		var version = System.Version.Parse(_options.OpenApiVersion);
-		_version = Enum.Parse<OpenApiSpecVersion>($"OpenApi{version.Major}_{version.Minor}");
-		_hasPatchVersion = version.Build >= 0;
+		_version = _options.SpecVersion;
+		_hasPatchVersion = System.Version.Parse(_options.OpenApiVersion).Build >= 0;
 	}
 
 	/// <summary>
@@ -34,7 +33,7 @@ internal partial class OpenApiDocumentSerializer
 
 		bool isBeforeVersion31 = _version < OpenApiSpecVersion.OpenApi3_1;
 		if (isBeforeVersion31)
-			PathItemOutput.Prepare(document);
+			WebhookOutput.Prepare(document);
 
 		if (_version == OpenApiSpecVersion.OpenApi2_0)
 			OpenApi2Output.Prepare(document);
@@ -45,6 +44,7 @@ internal partial class OpenApiDocumentSerializer
 
 		// The library adds a slash to the expressions that mean the whole body.
 		serialized = WholeBodyRegex().Replace(serialized, "");
+		serialized = SourceUrls.Restore(serialized);
 
 		if (!_hasPatchVersion)
 			return serialized;

@@ -21,7 +21,9 @@ internal partial class OpenApiDefinitionLoader
 
 	private readonly IHttpClientFactory _httpClientFactory;
 	private readonly ILogger<OpenApiDefinitionLoader> _logger;
+	private readonly SourceCorrections _corrections;
 	private readonly bool _failOnLoadError;
+	private readonly OpenApiSpecVersion _outputVersion;
 	private readonly OpenApiReaderSettings _readerSettings = new();
 	private readonly OpenApiYamlReader _yamlReader = new(_yamlSettings);
 
@@ -35,14 +37,16 @@ internal partial class OpenApiDefinitionLoader
 	{
 		_httpClientFactory = httpClientFactory;
 		_logger = logger;
+		_corrections = new SourceCorrections(logger);
 		_failOnLoadError = options.Value.FailOnSourceLoadError;
+		_outputVersion = options.Value.SpecVersion;
 
 		_readerSettings.Readers[OpenApiConstants.Yaml] = _yamlReader;
 		_readerSettings.Readers[OpenApiConstants.Yml] = _yamlReader;
 	}
 
 	/// <summary>
-	/// Loads a source and normalizes it to OpenAPI 3.2 JSON.
+	/// Loads a source and normalizes it to OpenAPI 3.2 JSON, with only what the output version can describe.
 	/// </summary>
 	/// <returns>The loaded source, or an error message when it could not be loaded.</returns>
 	public async Task<(LoadedSource? Source, string? ErrorMessage)> LoadAsync(ApiSource source)
@@ -63,15 +67,16 @@ internal partial class OpenApiDefinitionLoader
 			var document = await ParseAsync(adjusted, location, isOpenApi2);
 			SchemaPreservation.KeepUnrecognizedKeywords(document);
 			string normalized = await OpenApiDocumentSerializer.SerializeAsJsonAsync(document, OpenApiSpecVersion.OpenApi3_2);
-			var specification = JsonNode.Parse(normalized)!.AsObject();
-			if (isOpenApi2)
-				OpenApi2Input.Restore(specification);
-			SchemaPreservation.RestoreDefinitions(specification);
+			var specification = normalized.ParseDeepJson().AsObject();
+			_corrections.ApplyAfterReading(specification, location, isOpenApi2, _outputVersion);
 
 			if (!isFile)
 				ResolveServerUrls(specification, address);
 
-			return (new LoadedSource(source, specification, version), null);
+			var losses = ConversionLosses.Find(specification, source.ExcludePaths, _outputVersion);
+			OlderVersionOutput.Adapt(specification, _outputVersion);
+
+			return (new LoadedSource(source, specification, version, losses), null);
 		}
 		catch (Exception ex) when (_failOnLoadError)
 		{
@@ -122,7 +127,7 @@ internal partial class OpenApiDefinitionLoader
 		if (!version.Success)
 			throw new InvalidDataException("Unknown OpenAPI version");
 
-		if (!KoalesceConstants.SupportedOpenApiVersions.Contains(version.Value))
+		if (!version.Value.IsSupportedOpenApiVersion())
 			throw new InvalidDataException($"Unsupported version: {version.Value}");
 
 		return version.Value;
@@ -143,13 +148,7 @@ internal partial class OpenApiDefinitionLoader
 				location, unresolved.Count, unresolved[0]);
 		}
 
-		bool isVersion31OrLater = version.StartsWith("3.") && !version.StartsWith("3.0");
-		SchemaPreservation.Preserve(specification, isVersion31OrLater);
-		BooleanSchemas.Replace(specification);
-		NestedReferences.Replace(specification);
-		if (version == KoalesceConstants.OpenApi2Version)
-			OpenApi2Input.Prepare(specification, address);
-
+		_corrections.ApplyBeforeReading(specification, location, address, version);
 		return specification;
 	}
 
@@ -164,7 +163,7 @@ internal partial class OpenApiDefinitionLoader
 
 		try
 		{
-			var result = OpenApiDocument.Parse(specification.ToJsonString(), OpenApiConstants.Json);
+			var result = specification.ReadDocument();
 
 			bool hasOperations = result.Document is { Paths.Count: > 0 } or { Webhooks.Count: > 0 };
 			if (!hasOperations)
@@ -191,13 +190,20 @@ internal partial class OpenApiDefinitionLoader
 	{
 		bool isJson = content.TrimStart().StartsWith('{');
 		if (isJson)
-			return JsonNode.Parse(content)!;
+			return content.ParseDeepJson();
 
 		// The library limits the size and the nesting of a YAML text.
 		using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
 		_yamlReader.ReadFragment<JsonNodeExtension>(stream, OpenApiSpecVersion.OpenApi3_2, new OpenApiDocument(), out var diagnostic, _readerSettings);
 		if (diagnostic.Errors.FirstOrDefault() is { } error)
+		{
+			// The YAML reader rejects a tab in a line without text.
+			string contentWithoutTabs = BlankLineWithTabRegex().Replace(content, "");
+			if (contentWithoutTabs != content)
+				return ReadNode(contentWithoutTabs);
+
 			throw new InvalidDataException($"No paths found. {error.Message}");
+		}
 
 		var yaml = new YamlStream();
 		yaml.Load(new StringReader(content));
@@ -255,8 +261,9 @@ internal partial class OpenApiDefinitionLoader
 	/// </summary>
 	private static string GetErrorMessage(Exception ex) => ex switch
 	{
-		InvalidDataException => ex.Message,
 		JsonException or YamlException => $"No paths found. {ex.Message}",
+		UriFormatException => $"Invalid URL. {ex.Message}",
+		InvalidDataException or OpenApiException or FormatException => ex.Message,
 		FileNotFoundException or DirectoryNotFoundException => "File not found",
 		HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => "SSL connection failed",
 		HttpRequestException => "Connection failed",
@@ -269,4 +276,10 @@ internal partial class OpenApiDefinitionLoader
 	/// </summary>
 	[GeneratedRegex("""("(openapi|swagger)"\s*:\s*"|^(openapi|swagger):\s*['"]?)(?<version>[^'"\s]+)""", RegexOptions.Multiline)]
 	private static partial Regex VersionRegex();
+
+	/// <summary>
+	/// Matches a line that has only spaces and tabs.
+	/// </summary>
+	[GeneratedRegex(@"^ *\t[ \t]*(?=\r?$)", RegexOptions.Multiline)]
+	private static partial Regex BlankLineWithTabRegex();
 }

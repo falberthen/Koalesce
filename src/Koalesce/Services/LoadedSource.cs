@@ -3,7 +3,7 @@ namespace Koalesce.Services;
 /// <summary>
 /// An API source together with its loaded specification.
 /// </summary>
-internal sealed class LoadedSource(ApiSource options, JsonObject specification, string openApiVersion)
+internal sealed class LoadedSource(ApiSource options, JsonObject specification, string openApiVersion, List<string> conversionLosses)
 {
 	public ApiSource Options { get; } = options;
 	public JsonObject Specification { get; } = specification;
@@ -12,6 +12,11 @@ internal sealed class LoadedSource(ApiSource options, JsonObject specification, 
 	/// The OpenAPI version that the source was written in.
 	/// </summary>
 	public string OpenApiVersion { get; } = openApiVersion;
+
+	/// <summary>
+	/// The features of the source that the version of the merged document cannot describe.
+	/// </summary>
+	public List<string> ConversionLosses { get; } = conversionLosses;
 
 	public string ApiName { get; } = (string?)specification[OpenApiConstants.Info]?[OpenApiConstants.Title] ?? KoalesceConstants.UnknownApi;
 	public string ApiVersion { get; } = (string?)specification[OpenApiConstants.Info]?[OpenApiConstants.Version] ?? KoalesceConstants.DefaultVersion;
@@ -55,5 +60,5 @@ internal sealed class LoadedSource(ApiSource options, JsonObject specification, 
 	/// Parses the specification into an OpenAPI document.
 	/// </summary>
 	public OpenApiDocument ToDocument() =>
-		OpenApiDocument.Parse(Specification.ToJsonString(), OpenApiConstants.Json).Document!;
+		Specification.ReadDocument().Document!;
 }

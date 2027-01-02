@@ -11,7 +11,7 @@ internal readonly record struct ComponentKey(string Kind, string Name);
 internal static class ComponentReferences
 {
 	private const string Prefix = "#/components/";
-	private const string DefaultMapping = "defaultMapping";
+	public const string DefaultMapping = "defaultMapping";
 	public const string SchemaPrefix = $"{Prefix}{OpenApiConstants.Schemas}/";
 
 	/// <summary>
@@ -28,29 +28,34 @@ internal static class ComponentReferences
 			if (obj[OpenApiConstants.Discriminator] is JsonObject discriminator)
 				VisitDiscriminator(discriminator, visit);
 
-			foreach (var (key, value) in obj.ToList())
-			{
-				if (key.StartsWith(OpenApiConstants.ExtensionFieldNamePrefix))
-					VisitExtension(value, visit);
-			}
+			SpecificationWalker.VisitExtensions(obj, item => RewriteValue(item, OpenApiConstants.DollarRef, visit));
 		});
 
 	/// <summary>
-	/// Visits the references inside an extension, which can have any content.
+	/// Returns the components that the paths and webhooks of a specification use, directly or through other components.
 	/// </summary>
-	private static void VisitExtension(JsonNode? node, Func<ComponentKey, string> visit)
+	public static HashSet<ComponentKey> FindReachable(JsonObject specification)
 	{
-		if (node is JsonArray array)
-		{
-			foreach (var item in array)
-				VisitExtension(item, visit);
-		}
-		else if (node is JsonObject obj)
-		{
-			RewriteValue(obj, OpenApiConstants.DollarRef, visit);
+		var reachable = new HashSet<ComponentKey>();
+		var pending = new Queue<ComponentKey>();
+		var components = specification[OpenApiConstants.Components];
 
-			foreach (var (_, value) in obj.ToList())
-				VisitExtension(value, visit);
+		foreach (var (section, value) in specification.ToList())
+		{
+			if (section != OpenApiConstants.Components)
+				Visit(new JsonObject { [section] = value?.DeepClone() }, Collect);
+		}
+
+		while (pending.TryDequeue(out var key))
+			Visit(components?[key.Kind]?[key.Name], Collect);
+
+		return reachable;
+
+		string Collect(ComponentKey key)
+		{
+			if (reachable.Add(key))
+				pending.Enqueue(key);
+			return key.Name;
 		}
 	}
 

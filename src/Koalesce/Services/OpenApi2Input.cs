@@ -5,6 +5,9 @@ namespace Koalesce.Services;
 /// </summary>
 internal static partial class OpenApi2Input
 {
+	private const string BodyLocation = "body";
+	private const string FormLocation = "formData";
+
 	// These keys hold the values until the source is converted.
 	private const string NoContentKey = $"{KoalesceConstants.PreservedKeyPrefix}no-content";
 
@@ -29,6 +32,12 @@ internal static partial class OpenApi2Input
 		CompleteAddress(specification, address);
 		CompleteResponseFormat(specification);
 
+		foreach (var (_, path) in specification[OpenApiConstants.Paths] as JsonObject ?? [])
+		{
+			if (path is JsonObject pathItem)
+				MoveBodyToOperations(pathItem, specification);
+		}
+
 		SpecificationWalker.Visit(specification, (obj, section) =>
 		{
 			bool isParameter = obj[OpenApiConstants.In] is JsonValue && obj.ContainsKey(OpenApiConstants.Type);
@@ -43,6 +52,7 @@ internal static partial class OpenApi2Input
 			KeepServers(obj, specification);
 			ConvertExtensionReferences(obj);
 			CopySharedBody(obj, specification);
+			CopySharedResponses(obj, specification);
 		});
 	}
 
@@ -54,23 +64,23 @@ internal static partial class OpenApi2Input
 		if (obj.Remove(NoContentKey))
 			obj.Remove(OpenApiConstants.Content);
 
-		foreach (string keyword in new[] { OpenApiConstants.Explode, OpenApiConstants.Servers })
-		{
-			if (obj.Remove(KoalesceConstants.PreservedKeyPrefix + keyword, out var value))
-				obj[keyword] = value;
-		}
+		RestoreField(obj, obj, OpenApiConstants.Explode);
+		RestoreField(obj, obj, OpenApiConstants.Servers);
 
 		// A form field becomes a schema, and any other parameter has one.
 		var schema = obj[OpenApiConstants.Schema] as JsonObject ?? obj;
 		foreach (string keyword in DiscardedKeywords)
-		{
-			if (obj.Remove(KoalesceConstants.PreservedKeyPrefix + keyword, out var value))
-				schema[keyword] = value;
-		}
+			RestoreField(obj, schema, keyword);
 
 		ConvertExclusiveLimit(schema, OpenApiConstants.ExclusiveMinimum, OpenApiConstants.Minimum);
 		ConvertExclusiveLimit(schema, OpenApiConstants.ExclusiveMaximum, OpenApiConstants.Maximum);
 	});
+
+	private static void RestoreField(JsonObject owner, JsonObject target, string name)
+	{
+		if (owner.Remove(KoalesceConstants.PreservedKeyPrefix + name, out var value))
+			target[name] = value;
+	}
 
 	/// <summary>
 	/// Uses the host that serves the document when it does not declare one.
@@ -128,13 +138,70 @@ internal static partial class OpenApi2Input
 
 		for (int i = 0; i < parameters.Count; i++)
 		{
-			string? reference = (parameters[i] as JsonObject)?.GetText(OpenApiConstants.DollarRef);
-			var shared = reference is null ? null : NestedReferences.FindNode(specification, reference) as JsonObject;
-
+			var shared = NestedReferences.FindTarget(specification, parameters[i]);
 			string? location = shared?.GetText(OpenApiConstants.In);
-			bool isBodyWithOwnFormats = location == "body" && operation.ContainsKey(OpenApiConstants.Consumes);
-			if (location == "formData" || isBodyWithOwnFormats)
+			bool isBodyWithOwnFormats = location == BodyLocation && operation.ContainsKey(OpenApiConstants.Consumes);
+			if (location == FormLocation || isBodyWithOwnFormats)
 				parameters[i] = shared!.DeepClone();
+		}
+	}
+
+	/// <summary>
+	/// Moves the body and the form fields of a path to its operations, because the library does not read them in a path.
+	/// </summary>
+	private static void MoveBodyToOperations(JsonObject pathItem, JsonObject specification)
+	{
+		if (pathItem[OpenApiConstants.Parameters] is not JsonArray parameters)
+			return;
+
+		var bodies = parameters.OfType<JsonObject>().Where(parameter => IsBodyOrForm(Resolve(parameter, specification))).ToList();
+		var operations = pathItem.Where(field => OlderVersionOutput.IsOperation(field.Key)).Select(field => field.Value).OfType<JsonObject>().ToList();
+
+		foreach (var body in bodies)
+		{
+			parameters.Remove(body);
+			foreach (var operation in operations)
+				AddBody(operation, body, specification);
+		}
+	}
+
+	/// <summary>
+	/// Adds a body or a form field to an operation that does not declare its own.
+	/// </summary>
+	private static void AddBody(JsonObject operation, JsonObject body, JsonObject specification)
+	{
+		var parameters = operation.GetOrAddArray(OpenApiConstants.Parameters);
+		var resolvedBody = Resolve(body, specification);
+		bool isDeclared = parameters.OfType<JsonObject>().Select(parameter => Resolve(parameter, specification)).Any(parameter =>
+			parameter.GetText(OpenApiConstants.In) == resolvedBody.GetText(OpenApiConstants.In)
+			&& (parameter.GetText(OpenApiConstants.In) == BodyLocation || parameter.GetText(OpenApiConstants.Name) == resolvedBody.GetText(OpenApiConstants.Name)));
+
+		if (!isDeclared)
+			parameters.Add(body.DeepClone());
+	}
+
+	private static bool IsBodyOrForm(JsonObject parameter) => parameter.GetText(OpenApiConstants.In) is BodyLocation or FormLocation;
+
+	/// <summary>
+	/// Returns the object that a reference points to, or the same object when it is not a reference.
+	/// </summary>
+	private static JsonObject Resolve(JsonObject obj, JsonObject specification) =>
+		NestedReferences.FindTarget(specification, obj) ?? obj;
+
+	/// <summary>
+	/// Replaces the references to shared responses with a copy when the operation has its own formats.
+	/// </summary>
+	private static void CopySharedResponses(JsonObject operation, JsonObject specification)
+	{
+		bool hasOwnFormats = operation != specification && operation[OpenApiConstants.Produces] is JsonArray formats
+			&& !JsonNode.DeepEquals(formats, specification[OpenApiConstants.Produces]);
+		if (!hasOwnFormats)
+			return;
+
+		foreach (var (status, response) in (operation[OpenApiConstants.Responses] as JsonObject ?? []).ToList())
+		{
+			if (NestedReferences.FindTarget(specification, response) is { } shared)
+				operation[OpenApiConstants.Responses]![status] = shared.DeepClone();
 		}
 	}
 
@@ -146,10 +213,7 @@ internal static partial class OpenApi2Input
 		const string collectionFormat = "collectionFormat";
 
 		foreach (string keyword in DiscardedKeywords)
-		{
-			if (parameter.Remove(keyword, out var value))
-				parameter[KoalesceConstants.PreservedKeyPrefix + keyword] = value;
-		}
+			SchemaPreservation.Preserve(parameter, keyword);
 
 		bool isQueryList = parameter.GetText(OpenApiConstants.In) == "query" && parameter.GetText(OpenApiConstants.Type) == "array";
 		bool usesSeparator = isQueryList && parameter.GetText(collectionFormat) != "multi";

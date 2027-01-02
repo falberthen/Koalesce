@@ -105,7 +105,7 @@ internal sealed partial class ExternalReferences(JsonObject specification, Uri a
 
 		if (MustCopy(reference))
 		{
-			NestedReferences.ReplaceWithCopy(reference.Owner, copy);
+			NestedReferences.MoveFields(copy, reference.Owner);
 			return copyReferences.ConvertAll(inner => inner.Owner == copy ? inner with { Owner = reference.Owner } : inner);
 		}
 
@@ -164,7 +164,8 @@ internal sealed partial class ExternalReferences(JsonObject specification, Uri a
 			if (obj.GetText(OpenApiConstants.DollarRef) is { } text)
 				AddAddress(obj, OpenApiConstants.DollarRef, field, isNameMap, text);
 
-			bool isMapping = field == OpenApiConstants.Mapping && obj.Parent?.GetPropertyName() == OpenApiConstants.Discriminator;
+			bool isMapping = field == OpenApiConstants.Mapping && obj.Parent is { Parent: JsonObject } parent
+				&& parent.GetPropertyName() == OpenApiConstants.Discriminator;
 
 			foreach (var (key, value) in obj)
 			{

@@ -27,6 +27,11 @@ public class KoalesceOptions : CoreOptions
 	public string? ApiGatewayBaseUrl { get; set; }
 
 	/// <summary>
+	/// The version of the merged document in the format of the library.
+	/// </summary>
+	internal OpenApiSpecVersion SpecVersion => OpenApiVersion.ToSpecVersion();
+
+	/// <summary>
 	/// Validates the core settings, the version and the gateway URL.
 	/// </summary>
 	public override IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -37,23 +42,8 @@ public class KoalesceOptions : CoreOptions
 		if (!string.IsNullOrWhiteSpace(ApiGatewayBaseUrl) && !IsHttpUrl(ApiGatewayBaseUrl))
 			yield return Error(KoalesceConstants.ApiGatewayBaseUrlValidationError, nameof(ApiGatewayBaseUrl));
 
-		if (!IsSupportedVersion(OpenApiVersion))
-		{
-			string supportedVersions = string.Join(", ", KoalesceConstants.SupportedOpenApiVersions);
-			yield return Error(
-				string.Format(KoalesceConstants.UnsupportedOpenApiVersionError, OpenApiVersion, supportedVersions), nameof(OpenApiVersion));
-		}
-	}
-
-	/// <summary>
-	/// Indicates whether a version is supported, with or without its last number.
-	/// </summary>
-	private static bool IsSupportedVersion(string? version)
-	{
-		if (KoalesceConstants.SupportedOpenApiVersions.Contains(version!))
-			return true;
-
-		bool isShort = System.Version.TryParse(version, out var parsed) && parsed.Build < 0;
-		return isShort && KoalesceConstants.SupportedOpenApiVersions.Any(supported => supported.StartsWith($"{version}."));
+		bool isSupportedVersion = OpenApiVersion?.IsSupportedOpenApiVersion() == true;
+		if (!isSupportedVersion)
+			yield return Error(string.Format(KoalesceConstants.UnsupportedOpenApiVersionError, OpenApiVersion), nameof(OpenApiVersion));
 	}
 }

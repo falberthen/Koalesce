@@ -131,6 +131,10 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 
 		// An empty list means that the operation is public.
 		operation.Security ??= globalSecurity;
+
+		var callbackPaths = operation.Callbacks?.Values.SelectMany(callback => callback.PathItems?.Values ?? Enumerable.Empty<IOpenApiPathItem>()) ?? [];
+		foreach (var callbackOperation in callbackPaths.SelectMany(path => path.GetOperations()))
+			callbackOperation.Security ??= globalSecurity;
 		operation.Summary ??= string.Empty;
 	}
 

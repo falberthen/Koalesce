@@ -64,6 +64,6 @@ internal partial class UnambiguousYamlWriter(TextWriter textWriter) : OpenApiYam
 	/// <summary>
 	/// Matches the texts that mean null, a boolean, a number, a date or a special key in YAML 1.1 or 1.2.
 	/// </summary>
-	[GeneratedRegex(@"^(null|true|false|yes|no|on|off|y|n|[-+]?\.inf|\.nan|[-+]?[0-9][0-9_.,:]*|0o[0-7]+|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}[-+ tz0-9:.]*|=|<<)$", RegexOptions.IgnoreCase)]
+	[GeneratedRegex(@"^(null|true|false|yes|no|on|off|y|n|[-+]?\.inf|\.nan|[-+]?\.?[0-9][0-9_.,:]*(e[-+]?[0-9]+)?|[-+]?0x[0-9a-f_]+|[-+]?0b[01_]+|0o[0-7]+|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}[-+ tz0-9:.]*|=|<<)$", RegexOptions.IgnoreCase)]
 	private static partial Regex AmbiguousTextRegex();
 }

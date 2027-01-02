@@ -5,12 +5,19 @@ namespace Koalesce.Services;
 /// </summary>
 internal static class BooleanSchemas
 {
-	private static readonly string[] Maps =
+	/// <summary>
+	/// The fields that have a schema for each name.
+	/// </summary>
+	public static readonly string[] Maps =
 		[OpenApiConstants.Schemas, OpenApiConstants.Properties, OpenApiConstants.PatternProperties, OpenApiConstants.DependentSchemas, OpenApiConstants.Defs];
 
 	private static readonly string[] Lists = [OpenApiConstants.AllOf, OpenApiConstants.AnyOf, OpenApiConstants.OneOf];
 
-	private static readonly string[] Fields = [OpenApiConstants.Schema, OpenApiConstants.Items, OpenApiConstants.Not];
+	private static readonly string[] Fields =
+	[
+		OpenApiConstants.Schema, OpenApiConstants.Items, OpenApiConstants.Not, OpenApiConstants.If, OpenApiConstants.Then, OpenApiConstants.Else,
+		OpenApiConstants.Contains, OpenApiConstants.PropertyNames, OpenApiConstants.ContentSchema
+	];
 
 	/// <summary>
 	/// Replaces every true or false schema with an object that has the same meaning.

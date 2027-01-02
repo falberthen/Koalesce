@@ -54,7 +54,7 @@ internal class OpenApiDocumentMerger(
 			MergeSource(source, document, report);
 
 		foreach (var (result, load) in results.Zip(loads))
-			report.AddSource(result, isOpenApi2 && load.Source is not null ? FindLosses(load.Source, document) : []);
+			report.AddSource(result, load.Source is null ? [] : FindLosses(load.Source, document));
 
 		await finalizer.FinalizeAsync(document);
 		return (document, results, report.Build());
@@ -77,20 +77,21 @@ internal class OpenApiDocumentMerger(
 	private static int GetMajorVersion(string version) => System.Version.Parse(version).Major;
 
 	/// <summary>
-	/// Finds and logs the features of a source that OpenAPI 2.0 cannot describe.
+	/// Finds and logs the features of a source that the version of the merged document cannot describe.
 	/// </summary>
 	private List<string> FindLosses(LoadedSource source, OpenApiDocument document)
 	{
 		bool usesGateway = !string.IsNullOrEmpty(_options.ApiGatewayBaseUrl);
-		var losses = OpenApi2Losses.Find(source);
+		bool hasSingleAddress = _options.SpecVersion == OpenApiSpecVersion.OpenApi2_0 && !usesGateway;
+		var losses = source.ConversionLosses;
 
-		if (!usesGateway && OpenApi2Addresses.HasOtherAddress(source, document))
+		if (hasSingleAddress && OpenApi2Addresses.HasOtherAddress(source, document))
 			losses.Add("servers with another address");
 
 		if (losses.Count > 0)
 		{
-			logger.LogWarning("OpenAPI 2.0 cannot fully describe '{ApiName}'. Changed or lost: {Losses}.",
-				source.ApiName, string.Join(", ", losses));
+			logger.LogWarning("OpenAPI {Version} cannot fully describe '{ApiName}'. Changed or lost: {Losses}.",
+				_options.OpenApiVersion, source.ApiName, string.Join(", ", losses));
 		}
 
 		return losses;
@@ -164,6 +165,7 @@ internal class OpenApiDocumentMerger(
 		target.ExternalDocs = source.ExternalDocs;
 		target.JsonSchemaDialect = source.JsonSchemaDialect;
 		target.Extensions = source.Extensions;
+		target.Components!.Extensions = source.Components?.Extensions;
 	}
 
 	/// <summary>
@@ -233,6 +235,9 @@ internal class OpenApiDocumentMerger(
 		foreach (var tag in documentTags)
 		{
 			tag.Name = ApplyPrefix(tag.Name!);
+			if (tag.Parent?.Name is { } parent)
+				tag.Parent = new OpenApiTagReference(ApplyPrefix(parent));
+
 			if (mergedNames.Add(tag.Name))
 				target.Tags!.Add(tag);
 		}

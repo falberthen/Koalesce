@@ -6,6 +6,26 @@ All notable changes to **Koalesce** will be documented in this file.
 
 ---
 
+## [1.0.0-beta.13] - Unreleased
+
+### Added
+
+- **Losses between minor versions**: The log and the merge report now also show what each source loses in 3.0 and 3.1 output. See [version conversions](VERSION-CONVERSIONS.md).
+- **OpenAPI versions**: Any `3.0.x`, `3.1.x` and `3.2.x` version is accepted in `OpenApiVersion` and in the sources, such as `3.2.1`. The last number is optional.
+
+### Fixed
+
+- **3.x output**: Schema keywords, descriptions next to a `$ref` and nested definitions are no longer lost without a warning, and invalid component names are renamed.
+- **Swagger 2.0**: The output no longer has invalid headers, forms, parameters or servers. Bodies declared for a whole path are now read.
+- **Sources with errors**: Invalid values, incomplete paths and URLs with variables no longer prevent a source from loading. See [sources with errors](VERSION-CONVERSIONS.md#sources-with-errors).
+- **References**: References to other documents, nested definitions, extensions and missing components no longer break or use the component of another source.
+- **Security**: An operation with an undefined security scheme no longer looks public, and callbacks receive the security of their document.
+- **Webhooks**: `webhooks` and `x-webhooks` of sources before 3.1 are now merged.
+- **Exact values**: OAuth, contact and license URLs are written as in the source, and YAML texts such as `0x1F` are no longer read as numbers.
+- **Load failures**: The log and the report show the reason in more cases.
+
+---
+
 ## [1.0.0-beta.12] - 2027-01-01
 
 ### Added

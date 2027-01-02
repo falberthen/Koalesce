@@ -35,7 +35,7 @@ internal static class OpenApi2Addresses
 		string mainAddress = GetAddress(FindMainUrl(document.Servers!.Select(server => server.Url ?? "").ToList()));
 		bool hasOtherAddress = GetAddress(GetFirstServerUrl(source)) != mainAddress;
 
-		SpecificationWalker.Visit(OpenApi2Losses.GetMergedParts(source), (obj, section) =>
+		SpecificationWalker.Visit(ConversionLosses.GetMergedParts(source.Specification, source.Options.ExcludePaths), (obj, section) =>
 		{
 			bool isServer = section == OpenApiConstants.Servers;
 			hasOtherAddress |= isServer && GetAddress(obj.GetText(OpenApiConstants.Url) ?? "") != mainAddress;
