@@ -3,7 +3,7 @@
 /// <summary>
 /// Merges the paths of a source into the merged document.
 /// </summary>
-internal partial class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<OpenApiPathMerger> logger)
+internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<OpenApiPathMerger> logger)
 {
 	private readonly KoalesceOptions _options = options.Value;
 
@@ -24,9 +24,7 @@ internal partial class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILog
 				continue;
 			}
 
-			string mergedPath = string.IsNullOrEmpty(source.Options.VirtualPrefix)
-				? path
-				: $"/{source.Options.VirtualPrefix.Trim('/')}{path}";
+			string mergedPath = source.GetMergedPath(path);
 
 			if (!string.IsNullOrEmpty(_options.ApiGatewayBaseUrl))
 				pathItem.Servers?.Clear();
@@ -34,37 +32,12 @@ internal partial class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILog
 			foreach (var operation in pathItem.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
 				ProcessOperation(operation, pathItem, servers, document.Security);
 
-			WarnAboutEquivalentPath(mergedPath, document.Paths, target, source.ApiName);
-
 			if (target.TryAdd(mergedPath, pathItem))
 				report.IncrementPathsMerged();
 			else
 				MergeOperations(mergedPath, pathItem, target[mergedPath], source, report);
 		}
 	}
-
-	/// <summary>
-	/// Logs a path of another source that only differs in the names of its parameters, because a gateway cannot tell them apart.
-	/// </summary>
-	private void WarnAboutEquivalentPath(string path, OpenApiPaths sourcePaths, OpenApiPaths target, string apiName)
-	{
-		bool hasParameters = path.Contains('{');
-		if (!hasParameters || target.ContainsKey(path))
-			return;
-
-		string template = ParameterNameRegex().Replace(path, "{}");
-		string? equivalentPath = target.Keys.FirstOrDefault(other =>
-			!sourcePaths.ContainsKey(other) && ParameterNameRegex().Replace(other, "{}") == template);
-
-		if (equivalentPath is not null)
-			logger.LogWarning("The path '{Path}' from '{ApiName}' is equivalent to '{OtherPath}'.", path, apiName, equivalentPath);
-	}
-
-	/// <summary>
-	/// Matches a path parameter, such as "{id}".
-	/// </summary>
-	[GeneratedRegex(@"\{[^}]*\}")]
-	private static partial Regex ParameterNameRegex();
 
 	/// <summary>
 	/// Adds the operations of a path that another source already defines. An operation with the same method is a conflict.

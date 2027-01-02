@@ -17,6 +17,12 @@ internal sealed class LoadedSource(ApiSource options, JsonObject specification)
 	public bool HasVirtualPrefix => !string.IsNullOrWhiteSpace(Options.VirtualPrefix);
 
 	/// <summary>
+	/// Returns a path as written in the merged document.
+	/// </summary>
+	public string GetMergedPath(string path) =>
+		HasVirtualPrefix ? $"/{Options.VirtualPrefix!.Trim('/')}{path}" : path;
+
+	/// <summary>
 	/// Prefix used to rename conflicting components of this source.
 	/// </summary>
 	public string NamePrefix => (HasVirtualPrefix ? Options.VirtualPrefix! : ApiName).CleanName().ToPascalCase();

@@ -24,7 +24,7 @@ internal class SpecificationComparer
 	}
 
 	/// <summary>
-	/// Compares each path of the source, and everything it references, with the merged specification.
+	/// Compares each path and webhook of the source, and everything it references, with the merged specification.
 	/// </summary>
 	public static List<(string Location, string Change)> Compare(JsonObject source, JsonObject merged, string? prefix = null)
 	{
@@ -33,6 +33,7 @@ internal class SpecificationComparer
 
 		var comparer = new SpecificationComparer(source, merged, prefix);
 		comparer.EnqueuePaths();
+		comparer.EnqueueWebhooks();
 		comparer.EnqueueTags();
 		comparer.ComparePending();
 		return comparer._differences;
@@ -45,6 +46,12 @@ internal class SpecificationComparer
 
 		foreach (var (path, item) in sourcePaths)
 			_pending.Enqueue((item, mergedPaths[_prefix + path], $"paths{path}"));
+	}
+
+	private void EnqueueWebhooks()
+	{
+		foreach (var (name, webhook) in _source[Keyword.Webhooks] as JsonObject ?? [])
+			_pending.Enqueue((webhook, _merged[Keyword.Webhooks]?[name], $"webhooks/{name}"));
 	}
 
 	private void EnqueueTags()
