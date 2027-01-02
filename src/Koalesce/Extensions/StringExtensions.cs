@@ -13,9 +13,6 @@ internal static class StringExtensions
 	/// </summary>
 	public static string ExtractVersionFromPath(this string path)
 	{
-		if (string.IsNullOrEmpty(path))
-			return KoalesceConstants.DefaultVersion;
-
 		var match = VersionRegex.Match(path);
 		return match.Success
 			? match.Groups["version"].Value
@@ -28,13 +25,7 @@ internal static class StringExtensions
 	/// <summary>
 	/// Removes all non-alphanumeric characters except underscores from the specified string.
 	/// </summary>
-	public static string CleanName(this string input)
-	{
-		if (string.IsNullOrEmpty(input))
-			return string.Empty;
-
-		return _nonAlphaNumericRegex.Replace(input, "");
-	}
+	public static string CleanName(this string input) => _nonAlphaNumericRegex.Replace(input, "");
 
 	/// <summary>
 	/// Converts the first character of the specified string to uppercase, leaving the remaining characters unchanged.

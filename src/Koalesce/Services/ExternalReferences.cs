@@ -3,127 +3,54 @@ namespace Koalesce.Services;
 /// <summary>
 /// Copies to a specification the parts of other files that it references.
 /// </summary>
-internal sealed partial class ExternalReferences
+internal sealed partial class ExternalReferences(JsonObject specification, Uri address, Func<Uri, Task<JsonNode>> readFile)
 {
 	// Files can reference each other without an end.
-	private const int MaxRounds = 100;
 	private const int MaxCopies = 50_000;
 	private const int MaxParallelReads = 8;
 
-	// The fields that are not here, or in the copied ones, contain schemas.
-	private static readonly HashSet<string> ComponentKinds =
-	[
-		OpenApiConstants.Parameters, OpenApiConstants.Responses, OpenApiConstants.Headers, OpenApiConstants.Examples,
-		OpenApiConstants.RequestBodies, OpenApiConstants.Links, OpenApiConstants.Callbacks,
-		OpenApiConstants.SecuritySchemes, OpenApiConstants.MediaTypes
-	];
-
-	// These fields cannot point to a component in every version.
-	private static readonly HashSet<string> CopiedFields =
-	[
-		OpenApiConstants.Paths, OpenApiConstants.Webhooks, OpenApiConstants.PathItems,
-		OpenApiConstants.Get, OpenApiConstants.Put, OpenApiConstants.Post, OpenApiConstants.Delete, OpenApiConstants.Options,
-		OpenApiConstants.Head, OpenApiConstants.Patch, OpenApiConstants.Trace, OpenApiConstants.AdditionalOperations,
-		OpenApiConstants.Components, OpenApiConstants.Info, OpenApiConstants.Tags, OpenApiConstants.Servers, OpenApiConstants.Summary, OpenApiConstants.Description
-	];
-
-	private readonly JsonObject _specification;
-	private readonly Uri _address;
-	private readonly Func<Uri, Task<JsonNode>> _readFile;
-	private readonly bool _isSwagger;
-
-	private readonly ConcurrentDictionary<string, JsonNode?> _files = new();
-	private readonly Dictionary<(string Kind, string Address), string> _componentNames = [];
-	private readonly Dictionary<string, string> _originalReferences = [];
-	private readonly HashSet<string> _unresolved = [];
+	private readonly bool _isSwagger = specification.ContainsKey(OpenApiConstants.Swagger);
+	private readonly ConcurrentDictionary<Uri, JsonNode?> _files = new();
+	private readonly Dictionary<(string Kind, string Address), string> _names = [];
+	private readonly List<string> _unresolved = [];
 	private int _copies;
-
-	private ExternalReferences(JsonObject specification, Uri address, Func<Uri, Task<JsonNode>> readFile)
-	{
-		_specification = specification;
-		_address = address;
-		_readFile = readFile;
-		_isSwagger = specification.ContainsKey(OpenApiConstants.Swagger);
-	}
-
-	/// <summary>
-	/// Indicates whether a JSON or YAML text may have references to other files.
-	/// </summary>
-	public static bool MayExist(string content) => ExternalReferenceRegex().IsMatch(content);
 
 	/// <summary>
 	/// Copies the referenced parts that are in the address or folder of the specification.
 	/// </summary>
-	/// <param name="specification">The specification to change.</param>
-	/// <param name="address">The URL or file address of the specification.</param>
-	/// <param name="readFile">Reads another file.</param>
 	/// <returns>The references that could not be resolved.</returns>
-	public static async Task<List<string>> ResolveAsync(JsonObject specification, Uri address, Func<Uri, Task<JsonNode>> readFile)
+	public async Task<List<string>> ResolveAsync()
 	{
-		var references = new ExternalReferences(specification, address, readFile);
-		references.CompleteAddresses(specification, address);
+		// The components of the specification keep their names.
+		var pending = FindReferences(specification, address, field: null, isNameMap: false).OrderBy(GetComponentDepth).ToList();
 
-		for (int round = 0; round < MaxRounds; round++)
+		while (pending.Count > 0 && _copies < MaxCopies)
 		{
-			bool hasPending = await references.ResolvePendingAsync();
-			if (!hasPending)
-				break;
+			await ReadFilesAsync(pending);
+			pending = [.. pending.SelectMany(Resolve)];
 		}
 
-		return references.RestoreUnresolved();
-	}
-
-	/// <summary>
-	/// Resolves the references that are in the specification now. The copied parts can have others.
-	/// </summary>
-	/// <returns>True when there was at least one reference.</returns>
-	private async Task<bool> ResolvePendingAsync()
-	{
-		var pending = FindReferences(_specification)
-			.Where(reference => !reference.IsLocal && !_unresolved.Contains(reference.Address))
-			.ToList();
-
-		// The names in the components must be known before adding others.
-		bool hasPendingSections = pending.Any(IsSection);
-		if (hasPendingSections)
-			pending.RemoveAll(reference => !IsSection(reference));
-
-		await ReadFilesAsync(pending);
-
-		// The components that are in the specification keep their names.
-		foreach (var reference in pending.OrderByDescending(IsComponent))
-		{
-			if (!Resolve(reference))
-				_unresolved.Add(reference.Address);
-		}
-
-		return pending.Count > 0;
+		return _unresolved;
 	}
 
 	private async Task ReadFilesAsync(List<Reference> references)
 	{
-		var files = references
-			.Select(reference => new Uri(reference.File))
+		var files = references.Select(reference => reference.File).OfType<Uri>()
 			.Distinct()
-			.Where(file => !_files.ContainsKey(file.AbsoluteUri));
-
+			.Where(file => !_files.ContainsKey(file));
 		var options = new ParallelOptions { MaxDegreeOfParallelism = MaxParallelReads };
-		await Parallel.ForEachAsync(files, options, async (file, _) => _files[file.AbsoluteUri] = await ReadFileAsync(file));
-	}
 
-	/// <summary>
-	/// Reads a file, or returns null when it cannot be read or is in another address or folder.
-	/// </summary>
-	private async Task<JsonNode?> ReadFileAsync(Uri file)
-	{
-		try
+		await Parallel.ForEachAsync(files, options, async (file, _) =>
 		{
-			return IsAllowed(file) ? await _readFile(file) : null;
-		}
-		catch (Exception)
-		{
-			return null;
-		}
+			try
+			{
+				_files[file] = IsAllowed(file) ? await readFile(file) : null;
+			}
+			catch (Exception)
+			{
+				_files[file] = null;
+			}
+		});
 	}
 
 	/// <summary>
@@ -131,279 +58,175 @@ internal sealed partial class ExternalReferences
 	/// </summary>
 	private bool IsAllowed(Uri file)
 	{
-		if (!_address.IsFile)
-			return Uri.Compare(file, _address, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
+		if (!address.IsFile)
+			return Uri.Compare(file, address, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
 
 		if (!file.IsFile)
 			return false;
 
 		// An escaped address can still have "..".
-		string folder = Path.GetDirectoryName(_address.LocalPath)!;
-		string relativePath = Path.GetRelativePath(folder, file.LocalPath);
-		bool isOutside = relativePath.StartsWith("..") || Path.IsPathRooted(relativePath);
-		return !isOutside;
+		string relativePath = Path.GetRelativePath(Path.GetDirectoryName(address.LocalPath)!, file.LocalPath);
+		return !relativePath.StartsWith("..") && !Path.IsPathRooted(relativePath);
 	}
 
 	/// <summary>
 	/// Replaces a reference with a copy, or points it to a component that has the copy.
 	/// </summary>
-	/// <returns>False when the referenced part does not exist.</returns>
-	private bool Resolve(Reference reference)
+	/// <returns>The references that are in the copy.</returns>
+	private List<Reference> Resolve(Reference reference)
 	{
-		var node = FindTarget(reference);
-
-		// Without a pointer, the text can be any page that the server returns.
-		bool isText = node?.GetValueKind() == JsonValueKind.String && reference.Pointer.Length > 0;
-		if (isText && MustCopy(reference))
+		bool isInSpecification = reference.File == address && reference.Pointer.Length > 1;
+		if (isInSpecification)
 		{
-			reference.Owner.ReplaceWith(node!.DeepClone());
-			return true;
+			reference.Owner[reference.Key] = reference.Pointer;
+			return [];
 		}
 
-		if (node is not JsonObject target)
-			return false;
+		var target = reference.File is null ? null : NestedReferences.FindNode(_files[reference.File], reference.Pointer);
+		bool isText = target is JsonValue && reference.Pointer.Length > 1;
+		if (isText && reference.Kind is null)
+		{
+			reference.Owner.ReplaceWith(target!.DeepClone());
+			return [];
+		}
+
+		if (target is not JsonObject)
+		{
+			bool isLocal = reference.Address.StartsWith('#');
+			string original = isLocal ? address.MakeRelativeUri(reference.File!) + reference.Pointer : reference.Address;
+			reference.Owner[reference.Key] = original;
+			_unresolved.Add(original);
+			return [];
+		}
+
+		_copies++;
+		var copy = target.DeepClone().AsObject();
+		var copyReferences = FindReferences(copy, reference.File!, reference.Field, reference.IsNameMap);
 
 		if (MustCopy(reference))
-			return ReplaceWithCopy(reference, target);
-
-		return PointToComponent(reference, target);
-	}
-
-	/// <summary>
-	/// Points a reference to the component that has a copy of its target.
-	/// </summary>
-	private bool PointToComponent(Reference reference, JsonObject target)
-	{
-		string? ownName = IsComponent(reference) ? reference.Owner.GetPropertyName() : null;
-
-		bool isFirst = ownName is not null && _componentNames.TryAdd((reference.Kind, reference.Address), ownName);
-		if (isFirst)
-			return ReplaceWithCopy(reference, target);
-
-		string? name = GetComponentName(reference, target);
-		bool isRecursive = name == ownName;
-		if (name is null || isRecursive)
-			return false;
-
-		reference.Owner[reference.Key] = GetComponentAddress(reference.Kind, name);
-		return true;
-	}
-
-	/// <summary>
-	/// Returns the name of the component with the referenced part, and creates it the first time.
-	/// </summary>
-	private string? GetComponentName(Reference reference, JsonObject target)
-	{
-		var key = (reference.Kind, reference.Address);
-		if (_componentNames.TryGetValue(key, out string? existingName))
-			return existingName;
-
-		if (Copy(reference, target) is not { } copy)
-			return null;
-
-		var section = GetSection(reference.Kind);
-		string name = CreateName(reference.Address).ToUniqueName(section.ContainsKey);
-		section[name] = copy;
-		return _componentNames[key] = name;
-	}
-
-	private bool ReplaceWithCopy(Reference reference, JsonObject target)
-	{
-		if (Copy(reference, target) is not { } copy)
-			return false;
-
-		NestedReferences.ReplaceWithCopy(reference.Owner, copy);
-		return true;
-	}
-
-	private JsonObject? Copy(Reference reference, JsonObject target)
-	{
-		if (++_copies > MaxCopies)
-			return null;
-
-		var copy = target.DeepClone().AsObject();
-		CompleteAddresses(copy, new Uri(reference.File));
-		return copy;
-	}
-
-	private JsonNode? FindTarget(Reference reference)
-	{
-		var file = _files[new Uri(reference.File).AbsoluteUri];
-		bool isWholeFile = reference.Pointer.Length == 0;
-		bool isPointer = reference.Pointer.StartsWith('/');
-
-		if (isWholeFile)
-			return file;
-
-		return file is not null && isPointer
-			? NestedReferences.FindNode(file, $"#{reference.Pointer}")
-			: null;
-	}
-
-	/// <summary>
-	/// Writes the references of a node as absolute addresses. The ones to the specification itself stay local.
-	/// </summary>
-	private void CompleteAddresses(JsonNode node, Uri file)
-	{
-		foreach (var reference in FindReferences(node))
 		{
-			bool isInSpecification = reference.IsLocal && file == _address;
-			if (isInSpecification)
-				continue;
-
-			if (!Uri.TryCreate(file, reference.File, out var target))
-			{
-				_unresolved.Add(reference.Address);
-				continue;
-			}
-
-			string pointer = reference.Address[reference.File.Length..];
-			string address = target == _address && pointer.Length > 0 ? pointer : target.AbsoluteUri + pointer;
-
-			string original = reference.IsLocal ? _address.MakeRelativeUri(target) + pointer : reference.Address;
-			_originalReferences.TryAdd(address, original);
-			reference.Owner[reference.Key] = address;
+			NestedReferences.ReplaceWithCopy(reference.Owner, copy);
+			return copyReferences.ConvertAll(inner => inner.Owner == copy ? inner with { Owner = reference.Owner } : inner);
 		}
+
+		var key = (reference.Kind!, reference.File + reference.Pointer);
+		bool isNew = !_names.TryGetValue(key, out string? name);
+		if (isNew)
+		{
+			var section = GetSection(reference.Kind!);
+			_names[key] = name = CreateName(reference).ToUniqueName(section.ContainsKey);
+			section[name] = copy;
+		}
+
+		string sectionAddress = _isSwagger ? "#" : $"#/{OpenApiConstants.Components}";
+		reference.Owner[reference.Key] = $"{sectionAddress}/{GetSectionName(reference.Kind!)}/{name}";
+		return isNew ? copyReferences : [];
 	}
 
 	/// <summary>
-	/// Writes the unresolved references as they were.
+	/// Indicates whether a reference is replaced with a copy. A component that is only a reference gives its name to the copy.
 	/// </summary>
-	private List<string> RestoreUnresolved()
+	private bool MustCopy(Reference reference)
 	{
-		var unresolved = FindReferences(_specification).Where(reference => !reference.IsLocal).ToList();
+		if (reference.Kind is null)
+			return true;
 
-		foreach (var reference in unresolved)
-			reference.Owner[reference.Key] = _originalReferences.GetValueOrDefault(reference.Address, reference.Address);
+		var section = FindComponents()?[GetSectionName(reference.Kind)];
+		bool isComponent = section is not null && reference.Owner.Parent == section;
+		if (!isComponent)
+			return false;
 
-		return unresolved.ConvertAll(reference => (string)reference.Owner[reference.Key]!);
+		string componentName = reference.Owner.GetPropertyName();
+		bool isFirstCopy = _names.TryAdd((reference.Kind, reference.File + reference.Pointer), componentName);
+		return isFirstCopy;
 	}
 
 	/// <summary>
 	/// Returns the references of a node, including the schemas mapped by discriminators.
 	/// </summary>
-	private static List<Reference> FindReferences(JsonNode node)
+	private static List<Reference> FindReferences(JsonObject root, Uri file, string? field, bool isNameMap)
 	{
 		var references = new List<Reference>();
-
-		SpecificationWalker.Visit(node, (obj, field) =>
-		{
-			if (obj.GetText(OpenApiConstants.DollarRef) is { } address)
-				references.Add(new Reference(obj, OpenApiConstants.DollarRef, field, address));
-
-			if (obj[OpenApiConstants.Discriminator] is not JsonObject discriminator || discriminator[OpenApiConstants.Mapping] is not JsonObject mapping)
-				return;
-
-			foreach (string value in mapping.Select(item => item.Key))
-			{
-				if (mapping.GetText(value) is { } schema && IsAddress(schema))
-					references.Add(new Reference(mapping, value, OpenApiConstants.Schemas, schema));
-			}
-		});
-
-		AddOtherReferences(node, references);
+		Add(root, field, isNameMap);
 		return references;
-	}
 
-	/// <summary>
-	/// Adds the references that are in extensions, in examples or in the place of a group, such as all the headers.
-	/// </summary>
-	private static void AddOtherReferences(JsonNode node, List<Reference> references)
-	{
-		var knownOwners = references.Select(reference => reference.Owner).ToHashSet();
-		AddFrom(node);
-
-		void AddFrom(JsonNode? current)
+		void Add(JsonNode? node, string? field, bool isNameMap)
 		{
-			if (current is JsonObject obj)
-			{
-				bool isNew = !knownOwners.Contains(obj);
-				if (isNew && obj.GetText(OpenApiConstants.DollarRef) is { } address)
-					references.Add(new Reference(obj, OpenApiConstants.DollarRef, Field: null, address));
-
-				foreach (var (_, value) in obj)
-					AddFrom(value);
-			}
-			else if (current is JsonArray items)
+			if (node is JsonArray items)
 			{
 				foreach (var item in items)
-					AddFrom(item);
+					Add(item, field, isNameMap: false);
 			}
+
+			if (node is not JsonObject obj)
+				return;
+
+			if (obj.GetText(OpenApiConstants.DollarRef) is { } text)
+				AddAddress(obj, OpenApiConstants.DollarRef, field, isNameMap, text);
+
+			bool isMapping = field == OpenApiConstants.Mapping && obj.Parent?.GetPropertyName() == OpenApiConstants.Discriminator;
+
+			foreach (var (key, value) in obj)
+			{
+				if (isMapping && obj.GetText(key) is { } schema && schema.IndexOfAny(['#', '/', '.']) >= 0)
+					AddAddress(obj, key, field, isNameMap: false, schema);
+
+				Add(value, isNameMap ? field : key, !isNameMap && SpecificationWalker.IsNameMap(key));
+			}
+		}
+
+		void AddAddress(JsonObject owner, string key, string? field, bool isNameMap, string text)
+		{
+			bool isInRoot = text.StartsWith('#') && root.ContainsKey(OpenApiConstants.Info);
+			if (isInRoot)
+				return;
+
+			string[] parts = text.Split('#', 2);
+			var target = Uri.TryCreate(file, parts[0], out var uri) ? uri : null;
+			references.Add(new Reference(owner, key, field, isNameMap, text, target, $"#{parts.ElementAtOrDefault(1)}"));
 		}
 	}
 
 	/// <summary>
-	/// Indicates whether the value of a mapping is an address, and not the name of a schema.
+	/// Orders the groups of components first, and then the components.
 	/// </summary>
-	private static bool IsAddress(string value) =>
-		value.Contains('#') || value.Contains('/') || value.GetFormatFromLocation() is not null;
-
-	/// <summary>
-	/// Indicates whether a reference is replaced with a copy, and not with the address of a component.
-	/// </summary>
-	private static bool MustCopy(Reference reference)
-	{
-		// The path items of a callback are in an expression, such as "{$request.body#/url}".
-		bool isInExpression = reference.Field?.IndexOfAny(['{', '/', '.']) >= 0;
-		return isInExpression || reference.Field is null || CopiedFields.Contains(reference.Field);
-	}
-
-	/// <summary>
-	/// Indicates whether a reference is the whole content of a component.
-	/// </summary>
-	private bool IsComponent(Reference reference) => reference.Owner.Parent is { } parent && parent == FindSection(reference.Kind);
-
-	/// <summary>
-	/// Indicates whether a reference is in the place of all components, or of all of a kind.
-	/// </summary>
-	private bool IsSection(Reference reference)
+	private int GetComponentDepth(Reference reference)
 	{
 		var components = FindComponents();
-		return components is not null && (reference.Owner == components || reference.Owner.Parent == components);
+		if (components is null || reference.Owner == components || reference.Owner.Parent == components)
+			return 0;
+
+		return reference.Owner.Parent?.Parent == components ? 1 : 2;
 	}
 
-	private JsonObject? FindComponents() =>
-		_isSwagger ? _specification : _specification[OpenApiConstants.Components] as JsonObject;
+	private JsonObject? FindComponents() => _isSwagger ? specification : specification[OpenApiConstants.Components] as JsonObject;
 
 	private JsonObject GetSection(string kind)
 	{
-		if (FindSection(kind) is { } section)
-			return section;
+		if (FindComponents() is not { } components)
+			specification[OpenApiConstants.Components] = components = [];
 
-		var components = FindComponents();
-		if (components is null)
-			_specification[OpenApiConstants.Components] = components = [];
-
-		components[GetSectionName(kind)] = section = [];
+		string name = GetSectionName(kind);
+		if (components[name] is not JsonObject section)
+			components[name] = section = [];
 		return section;
 	}
-
-	private JsonObject? FindSection(string kind) => FindComponents()?[GetSectionName(kind)] as JsonObject;
 
 	private string GetSectionName(string kind) =>
 		_isSwagger && kind == OpenApiConstants.Schemas ? OpenApiConstants.Definitions : kind;
 
-	private string GetComponentAddress(string kind, string name) =>
-		_isSwagger ? $"#/{GetSectionName(kind)}/{name}" : $"#/{OpenApiConstants.Components}/{kind}/{name}";
-
 	/// <summary>
 	/// Returns the last part of an address, such as "Pet" in "schemas.yaml#/Pet" or "schemas/Pet.yaml".
 	/// </summary>
-	private static string CreateName(string address)
+	private static string CreateName(Reference reference)
 	{
-		string name = Uri.UnescapeDataString(address.Split('/', '#').Last(part => part.Length > 0));
-		bool isFile = !address.Contains('#');
-		if (isFile)
-			name = Path.GetFileNameWithoutExtension(name);
+		bool isFile = reference.Pointer.Length == 1;
+		string name = isFile
+			? Path.GetFileNameWithoutExtension(reference.File!.LocalPath)
+			: reference.Pointer.Split('/').Last().FromPointerSegment();
 
 		return InvalidNameRegex().Replace(name, "_");
 	}
-
-	/// <summary>
-	/// Matches a reference that does not start with "#", in JSON and YAML.
-	/// </summary>
-	[GeneratedRegex("""\$ref["']?\s*:\s*["']?[^"'#\s]""")]
-	private static partial Regex ExternalReferenceRegex();
 
 	/// <summary>
 	/// Matches the characters that the name of a component cannot have.
@@ -412,19 +235,25 @@ internal sealed partial class ExternalReferences
 	private static partial Regex InvalidNameRegex();
 
 	/// <summary>
-	/// A reference, the object that has it and the field that contains this object. The field is null where OpenAPI does not expect a reference.
+	/// A reference to a part of a file, and the field that contains it.
 	/// </summary>
-	private sealed record Reference(JsonObject Owner, string Key, string? Field, string Address)
+	private sealed record Reference(JsonObject Owner, string Key, string? Field, bool IsNameMap, string Address, Uri? File, string Pointer)
 	{
-		public bool IsLocal => Address.StartsWith('#');
-		public string File => Address.Split('#')[0];
-		public string Pointer => Address.Contains('#') ? Address[(File.Length + 1)..] : "";
-		public string Kind => Field switch
+		/// <summary>
+		/// The kind of component that the field accepts, or null when it only accepts a copy.
+		/// </summary>
+		public string? Kind => IsNameMap ? null : Field switch
 		{
 			OpenApiConstants.RequestBody => OpenApiConstants.RequestBodies,
-			OpenApiConstants.Content => OpenApiConstants.MediaTypes,
-			not null when ComponentKinds.Contains(Field) => Field,
-			_ => OpenApiConstants.Schemas
+
+			OpenApiConstants.Parameters or OpenApiConstants.Responses or OpenApiConstants.Headers
+				or OpenApiConstants.RequestBodies or OpenApiConstants.SecuritySchemes => Field,
+
+			OpenApiConstants.Schema or OpenApiConstants.Schemas or OpenApiConstants.Definitions or OpenApiConstants.Properties
+				or OpenApiConstants.AdditionalProperties or OpenApiConstants.Items or OpenApiConstants.Not or OpenApiConstants.Mapping
+				or OpenApiConstants.AllOf or OpenApiConstants.AnyOf or OpenApiConstants.OneOf => OpenApiConstants.Schemas,
+
+			_ => null
 		};
 	}
 }

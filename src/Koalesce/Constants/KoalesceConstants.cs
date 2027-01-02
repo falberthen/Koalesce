@@ -15,6 +15,11 @@ internal static class KoalesceConstants
 	public const string DefaultTitle = "My Koalesced API";
 	public const string DefaultVersion = "v1";
 	public const string UnknownApi = "Unknown API";
+
+	/// <summary>
+	/// Prefix of the keys that hold the original values of a source during the merge.
+	/// </summary>
+	public const string PreservedKeyPrefix = "x-koalesce-";
 	#endregion
 
 	#region OpenAPI Supported Versions

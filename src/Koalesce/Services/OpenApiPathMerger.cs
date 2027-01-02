@@ -29,7 +29,7 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 			if (!string.IsNullOrEmpty(_options.ApiGatewayBaseUrl))
 				pathItem.Servers?.Clear();
 
-			foreach (var operation in pathItem.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
+			foreach (var operation in pathItem.GetOperations())
 				ProcessOperation(operation, pathItem, servers, document.Security);
 
 			if (target.TryAdd(mergedPath, pathItem))
@@ -84,7 +84,7 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 		if (path is not OpenApiPathItem pathItem)
 			return;
 
-		foreach (var operation in pathItem.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
+		foreach (var operation in pathItem.GetOperations())
 		{
 			operation.Parameters = CombineParameters(pathItem.Parameters, operation.Parameters);
 
@@ -137,22 +137,8 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 	/// <summary>
 	/// Returns the first exclusion pattern that matches the given path, or null if no pattern matches.
 	/// </summary>
-	internal static string? GetMatchedExclusionPattern(string path, List<string>? excludePaths)
-	{
-		if (excludePaths == null || excludePaths.Count == 0)
-			return null;
-
-		foreach (var pattern in excludePaths)
-		{
-			if (string.IsNullOrWhiteSpace(pattern))
-				continue;
-
-			if (MatchesWildcardPattern(path, pattern))
-				return pattern;
-		}
-
-		return null;
-	}
+	internal static string? GetMatchedExclusionPattern(string path, List<string>? excludePaths) =>
+		excludePaths?.Find(pattern => !string.IsNullOrWhiteSpace(pattern) && MatchesWildcardPattern(path, pattern));
 
 	private static readonly ConcurrentDictionary<string, Regex> _wildcardRegexCache = new();
 

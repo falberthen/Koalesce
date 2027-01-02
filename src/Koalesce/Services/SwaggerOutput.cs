@@ -14,11 +14,18 @@ internal static class SwaggerOutput
 	{
 		PrepareServers(document);
 
-		foreach (var parameter in document.Components?.Parameters?.Values ?? [])
+		var paths = document.GetPathItems().ToList();
+		var operations = paths.SelectMany(path => path.GetOperations()).ToList();
+
+		var parameters = (document.Components?.Parameters?.Values ?? [])
+			.Concat(paths.SelectMany(path => path.Parameters ?? []))
+			.Concat(operations.SelectMany(operation => operation.Parameters ?? []));
+
+		foreach (var parameter in parameters)
 			KeepUniqueItems(parameter);
 
-		foreach (var path in document.GetPathItems())
-			PreparePath(path);
+		foreach (var operation in operations)
+			PrepareOperation(operation);
 	}
 
 	/// <summary>
@@ -55,23 +62,37 @@ internal static class SwaggerOutput
 		}
 	}
 
-	private static void PreparePath(IOpenApiPathItem path)
+	private static void PrepareOperation(OpenApiOperation operation)
 	{
-		foreach (var parameter in path.Parameters ?? [])
-			KeepUniqueItems(parameter);
+		RemoveRelativeServers(operation.Servers);
+		RemoveFormFormats(operation.RequestBody?.Content);
 
-		foreach (var operation in path.GetOperations())
-		{
-			RemoveRelativeServers(operation.Servers);
-
-			foreach (var parameter in operation.Parameters ?? [])
-				KeepUniqueItems(parameter);
-
-			var fields = operation.RequestBody?.Content?.Values.SelectMany(content => content.Schema?.Properties?.Values ?? []) ?? [];
-			foreach (var field in fields.OfType<OpenApiSchema>())
-				KeepUpload(field);
-		}
+		var fields = operation.RequestBody?.Content?.Values.SelectMany(content => content.Schema?.Properties?.Values ?? []) ?? [];
+		foreach (var field in fields.OfType<OpenApiSchema>())
+			KeepUpload(field);
 	}
+
+	/// <summary>
+	/// Keeps the body when it also accepts a form, because Swagger 2.0 cannot have both. A form with a file is kept.
+	/// </summary>
+	private static void RemoveFormFormats(IDictionary<string, IOpenApiMediaType>? content)
+	{
+		var formFormats = content?.Keys.Where(IsForm).ToList() ?? [];
+		bool hasOtherFormat = content?.Count > formFormats.Count;
+		bool hasFile = formFormats.Any(format => content![format].Schema?.Properties?.Values.Any(IsFile) == true);
+
+		if (!hasOtherFormat || hasFile)
+			return;
+
+		foreach (string format in formFormats)
+			content!.Remove(format);
+	}
+
+	private static bool IsForm(string format) =>
+		format is MediaTypeNames.Application.FormUrlEncoded or MediaTypeNames.Multipart.FormData;
+
+	private static bool IsFile(IOpenApiSchema field) =>
+		field is { Type: JsonSchemaType.String, Format: "binary" };
 
 	private static void KeepUniqueItems(IOpenApiParameter item)
 	{
@@ -87,8 +108,7 @@ internal static class SwaggerOutput
 	/// </summary>
 	private static void KeepUpload(OpenApiSchema field)
 	{
-		bool isFile = field is { Type: JsonSchemaType.String, Format: "binary" };
-		if (!isFile)
+		if (!IsFile(field))
 			return;
 
 		field.Type = null;

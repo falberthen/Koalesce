@@ -5,165 +5,160 @@ namespace Koalesce.Services;
 /// </summary>
 internal static class SchemaPreservation
 {
-	// These keys hold the original values during the merge, until they are restored.
-	private const string PreservedNullableKey = "x-koalesce-nullable";
-	private const string PreservedConstKey = "x-koalesce-const";
-	private const string PreservedDefaultKey = "x-koalesce-default";
-	private const string PreservedExampleKey = "x-koalesce-example";
+	private const string NullableKey = KoalesceConstants.PreservedKeyPrefix + OpenApiConstants.Nullable;
 
 	// Parameters, headers, request bodies and responses have these fields, and schemas do not.
 	private static readonly string[] NonSchemaFields = [OpenApiConstants.In, OpenApiConstants.Schema, OpenApiConstants.Content];
 
+	private static readonly (string Exclusive, string Limit)[] Limits =
+	[
+		(OpenApiConstants.ExclusiveMinimum, OpenApiConstants.Minimum),
+		(OpenApiConstants.ExclusiveMaximum, OpenApiConstants.Maximum)
+	];
+
 	/// <summary>
 	/// Preserves the constants, defaults, examples and nullable schemas that the library would discard.
 	/// </summary>
-	/// <returns>True when at least one value was preserved.</returns>
-	public static bool Preserve(JsonNode? specification, OpenApiSpecVersion version)
+	/// <param name="specification">The specification to change.</param>
+	/// <param name="isVersion31OrLater">True when the version of the specification no longer has the "nullable" keyword.</param>
+	public static void Preserve(JsonObject specification, bool isVersion31OrLater) => SpecificationWalker.Visit(specification, (obj, _) =>
 	{
-		bool isVersion31OrLater = version >= OpenApiSpecVersion.OpenApi3_1;
-		bool hasPreserved = false;
+		if (obj[OpenApiConstants.Const] is { } constant && constant.GetValueKind() != JsonValueKind.String)
+			Preserve(obj, OpenApiConstants.Const);
 
-		SpecificationWalker.Visit(specification, (obj, _) =>
+		if (obj[OpenApiConstants.Default] is JsonObject { Count: 0 })
+			Preserve(obj, OpenApiConstants.Default);
+
+		if (obj[OpenApiConstants.Example] is JsonObject { Count: 0 })
+			Preserve(obj, OpenApiConstants.Example);
+
+		// The library reads a choice between simple types as a list of types, without their examples.
+		var options = (obj[OpenApiConstants.AnyOf] ?? obj[OpenApiConstants.OneOf]) as JsonArray ?? [];
+		foreach (var option in options.OfType<JsonObject>())
+			Preserve(option, OpenApiConstants.Example);
+
+		if (obj[OpenApiConstants.Xml] is JsonObject xml)
+			RemoveDefaultFlags(xml);
+
+		if (isVersion31OrLater)
+			PreserveRemovedNullable(obj);
+		else
+			ConvertNumericLimits(obj);
+
+		if (IsUntypedNullable(obj))
+			obj[NullableKey] = true;
+
+		if (obj[OpenApiConstants.Security] is JsonArray requirements)
+			FillMissingScopes(requirements);
+	});
+
+	/// <summary>
+	/// Indicates whether a schema is nullable and has no type, which the library reads as not nullable.
+	/// </summary>
+	private static bool IsUntypedNullable(JsonObject schema)
+	{
+		bool isNullable = IsTrue(schema[OpenApiConstants.Nullable]) || IsTrue(schema[OpenApiConstants.NullableExtension]);
+		bool hasType = schema.ContainsKey(OpenApiConstants.Type) || schema.ContainsKey(OpenApiConstants.DollarRef);
+		return isNullable && !hasType && !NonSchemaFields.Any(schema.ContainsKey);
+	}
+
+	/// <summary>
+	/// Preserves the "nullable" keyword, which many documents still use in the versions without it.
+	/// </summary>
+	private static void PreserveRemovedNullable(JsonObject schema)
+	{
+		bool hasKeyword = schema[OpenApiConstants.Nullable]?.GetValueKind() is JsonValueKind.True or JsonValueKind.False;
+		bool isSchema = !NonSchemaFields.Any(schema.ContainsKey);
+		if (!hasKeyword || !isSchema)
+			return;
+
+		schema.Remove(OpenApiConstants.Nullable, out var nullable);
+		if (!IsTrue(nullable))
+			return;
+
+		schema[NullableKey] = true;
+
+		// The library discards unknown keywords next to a reference.
+		if (!schema.Remove(OpenApiConstants.DollarRef, out var reference))
+			return;
+
+		if (schema[OpenApiConstants.AllOf] is not JsonArray parts)
+			schema[OpenApiConstants.AllOf] = parts = [];
+		parts.Add(new JsonObject { [OpenApiConstants.DollarRef] = reference });
+	}
+
+	/// <summary>
+	/// Replaces the exclusive limits that are numbers, which the library rejects before OpenAPI 3.1.
+	/// </summary>
+	private static void ConvertNumericLimits(JsonObject schema)
+	{
+		foreach (var (exclusive, limit) in Limits)
 		{
-			hasPreserved |= PreserveConstant(obj);
-			hasPreserved |= PreserveEmptyObject(obj, OpenApiConstants.Default, PreservedDefaultKey);
-			hasPreserved |= PreserveEmptyObject(obj, OpenApiConstants.Example, PreservedExampleKey);
-			hasPreserved |= PreserveOptionExamples(obj);
-			hasPreserved |= RemoveDefaultXmlFlags(obj);
+			bool isNumber = schema[exclusive]?.GetValueKind() == JsonValueKind.Number;
+			if (!isNumber)
+				continue;
 
-			// OpenAPI 3.1 removed "nullable", but many documents still use it.
-			if (isVersion31OrLater)
-				hasPreserved |= PreserveRemovedNullable(obj);
+			schema.Remove(exclusive, out var exclusiveValue);
 
-			hasPreserved |= PreserveUntypedNullable(obj);
-			hasPreserved |= FillMissingScopes(obj);
-		});
+			// With both limits, only the most restrictive one has an effect.
+			bool isMinimum = limit == OpenApiConstants.Minimum;
+			bool isOtherStricter = schema[limit] is { } otherValue && IsStricter(otherValue, exclusiveValue!, isMinimum);
+			if (isOtherStricter)
+				continue;
 
-		return hasPreserved;
+			schema[limit] = exclusiveValue;
+			schema[exclusive] = true;
+		}
 	}
 
 	/// <summary>
-	/// Preserves a constant that is not text.
+	/// Indicates whether a limit accepts fewer values than another one.
 	/// </summary>
-	private static bool PreserveConstant(JsonObject schema)
-	{
-		var constant = schema[OpenApiConstants.Const];
-		bool isDiscarded = constant is not null && constant.GetValueKind() != JsonValueKind.String;
+	private static bool IsStricter(JsonNode limit, JsonNode other, bool isMinimum) =>
+		isMinimum ? ToNumber(limit) > ToNumber(other) : ToNumber(limit) < ToNumber(other);
 
-		return isDiscarded && Rename(schema, OpenApiConstants.Const, PreservedConstKey);
-	}
-
-	/// <summary>
-	/// Preserves a value that is an empty object.
-	/// </summary>
-	private static bool PreserveEmptyObject(JsonObject obj, string key, string preservedKey)
-	{
-		bool isEmptyObject = obj[key] is JsonObject { Count: 0 };
-		return isEmptyObject && Rename(obj, key, preservedKey);
-	}
-
-	/// <summary>
-	/// Preserves the examples in a choice between simple types, which the library reads as a list of types.
-	/// </summary>
-	private static bool PreserveOptionExamples(JsonObject schema)
-	{
-		var choices = new[] { schema[OpenApiConstants.AnyOf], schema[OpenApiConstants.OneOf] }.OfType<JsonArray>();
-		var options = choices.SelectMany(choice => choice.OfType<JsonObject>());
-		bool hasPreserved = false;
-
-		foreach (var option in options)
-			hasPreserved |= Rename(option, OpenApiConstants.Example, PreservedExampleKey);
-
-		return hasPreserved;
-	}
+	private static double ToNumber(JsonNode node) => double.Parse(node.ToJsonString(), CultureInfo.InvariantCulture);
 
 	/// <summary>
 	/// Removes the XML flags that are false, which the library writes in OpenAPI 3.2 as an element without a name.
 	/// </summary>
-	private static bool RemoveDefaultXmlFlags(JsonObject schema)
+	private static void RemoveDefaultFlags(JsonObject xml)
 	{
-		if (schema[OpenApiConstants.Xml] is not JsonObject xml)
-			return false;
-
-		bool hasAttributeFlag = IsFalse(xml[OpenApiConstants.Attribute]) && xml.Remove(OpenApiConstants.Attribute);
-		bool hasWrappedFlag = IsFalse(xml[OpenApiConstants.Wrapped]) && xml.Remove(OpenApiConstants.Wrapped);
-
-		return hasAttributeFlag || hasWrappedFlag;
-	}
-
-	/// <summary>
-	/// Preserves the "nullable" keyword in the versions that no longer have it.
-	/// </summary>
-	private static bool PreserveRemovedNullable(JsonObject schema)
-	{
-		bool isNullable = IsTrue(schema[OpenApiConstants.Nullable]);
-		bool hasKeyword = isNullable || IsFalse(schema[OpenApiConstants.Nullable]);
-		bool isSchema = !NonSchemaFields.Any(schema.ContainsKey);
-		if (!hasKeyword || !isSchema)
-			return false;
-
-		schema.Remove(OpenApiConstants.Nullable);
-
-		if (isNullable)
+		foreach (string flag in new[] { OpenApiConstants.Attribute, OpenApiConstants.Wrapped })
 		{
-			schema[PreservedNullableKey] = true;
-			WrapReference(schema);
+			if (!IsTrue(xml[flag]))
+				xml.Remove(flag);
 		}
-
-		return true;
 	}
 
 	/// <summary>
-	/// Preserves the nullable schemas without a type, which the library reads as not nullable.
+	/// Restores the keywords inside "definitions", which the library copies without reading.
 	/// </summary>
-	private static bool PreserveUntypedNullable(JsonObject schema)
+	public static void RestoreDefinitions(JsonObject specification) => SpecificationWalker.Visit(specification, (obj, _) =>
 	{
-		bool isNullable = IsTrue(schema[OpenApiConstants.Nullable]) || IsTrue(schema[OpenApiConstants.NullableExtension]);
-		bool hasType = schema.ContainsKey(OpenApiConstants.Type);
-		bool isReference = schema.ContainsKey(OpenApiConstants.DollarRef);
-		bool isSchema = !NonSchemaFields.Any(schema.ContainsKey);
-
-		if (!isNullable || !isSchema || hasType || isReference)
-			return false;
-
-		schema[PreservedNullableKey] = true;
-		return true;
-	}
+		if (obj[OpenApiConstants.Definitions] is JsonObject definitions)
+			SpecificationWalker.Visit(definitions, (schema, _) => schema.RenameKeys(key => key.Replace(KoalesceConstants.PreservedKeyPrefix, "")));
+	});
 
 	/// <summary>
-	/// Writes an empty list in the security requirements without scopes, which the library discards.
+	/// Writes an empty list in the security schemes without scopes, which the library discards.
 	/// </summary>
-	private static bool FillMissingScopes(JsonObject obj)
+	private static void FillMissingScopes(JsonArray requirements)
 	{
-		if (obj[OpenApiConstants.Security] is not JsonArray requirements)
-			return false;
-
-		bool hasFilled = false;
-
 		foreach (var requirement in requirements.OfType<JsonObject>())
 		{
-			var schemesWithoutScopes = requirement.Where(scheme => scheme.Value is not JsonArray).Select(scheme => scheme.Key).ToList();
-
-			foreach (string scheme in schemesWithoutScopes)
-				requirement[scheme] = new JsonArray();
-
-			hasFilled |= schemesWithoutScopes.Count > 0;
+			foreach (var (scheme, scopes) in requirement.ToList())
+			{
+				if (scopes is not JsonArray)
+					requirement[scheme] = new JsonArray();
+			}
 		}
-
-		return hasFilled;
 	}
 
-	/// <summary>
-	/// Moves a value to another key.
-	/// </summary>
-	/// <returns>True when the object has the value.</returns>
-	private static bool Rename(JsonObject obj, string key, string newKey)
+	private static void Preserve(JsonObject obj, string keyword)
 	{
-		if (!obj.Remove(key, out var value))
-			return false;
-
-		obj[newKey] = value;
-		return true;
+		if (obj.Remove(keyword, out var value))
+			obj[KoalesceConstants.PreservedKeyPrefix + keyword] = value;
 	}
 
 	/// <summary>
@@ -171,13 +166,12 @@ internal static class SchemaPreservation
 	/// </summary>
 	public static void Restore(OpenApiDocument document, OpenApiSpecVersion version)
 	{
-		var collector = new SchemaCollector();
-		new OpenApiWalker(collector).Walk(document);
+		var collector = SchemaCollector.Collect(document);
 
 		foreach (var extensions in collector.Extensions)
 		{
-			RestoreKeyword(extensions, PreservedDefaultKey, OpenApiConstants.Default);
-			RestoreKeyword(extensions, PreservedExampleKey, OpenApiConstants.Example);
+			RestoreKeyword(extensions, OpenApiConstants.Default);
+			RestoreKeyword(extensions, OpenApiConstants.Example);
 		}
 
 		bool isVersion31OrLater = version >= OpenApiSpecVersion.OpenApi3_1;
@@ -194,13 +188,18 @@ internal static class SchemaPreservation
 		}
 	}
 
+	private static void RestoreKeyword(IDictionary<string, IOpenApiExtension> extensions, string keyword)
+	{
+		if (extensions.Remove(KoalesceConstants.PreservedKeyPrefix + keyword, out var value))
+			extensions[keyword] = value;
+	}
+
 	/// <summary>
 	/// Restores a constant, or writes it as a list with one value in the versions without constants.
 	/// </summary>
 	private static void RestoreConstant(OpenApiSchema schema, bool supportsConstants)
 	{
-		var constant = RemovePreserved(schema, PreservedConstKey);
-		if (constant is null)
+		if (RemoveExtension(schema, KoalesceConstants.PreservedKeyPrefix + OpenApiConstants.Const) is not { } constant)
 			return;
 
 		if (supportsConstants)
@@ -209,13 +208,9 @@ internal static class SchemaPreservation
 			schema.Enum = [constant];
 	}
 
-	/// <summary>
-	/// Restores a nullable schema.
-	/// </summary>
 	private static void RestoreNullable(OpenApiSchema schema, OpenApiSpecVersion version)
 	{
-		bool isNullable = RemovePreserved(schema, PreservedNullableKey) is not null;
-		if (!isNullable)
+		if (RemoveExtension(schema, NullableKey) is null)
 			return;
 
 		if (version == OpenApiSpecVersion.OpenApi2_0)
@@ -227,49 +222,20 @@ internal static class SchemaPreservation
 	}
 
 	/// <summary>
-	/// Writes a preserved value under its own keyword.
-	/// </summary>
-	private static void RestoreKeyword(IDictionary<string, IOpenApiExtension> extensions, string preservedKey, string keyword)
-	{
-		if (extensions.Remove(preservedKey, out var value))
-			extensions[keyword] = value;
-	}
-
-	/// <summary>
 	/// Keeps the unrecognized keywords of all schemas under their own names.
 	/// </summary>
 	public static void KeepUnrecognizedKeywords(OpenApiDocument document)
 	{
-		var collector = new SchemaCollector();
-		new OpenApiWalker(collector).Walk(document);
-
-		foreach (var schema in collector.Schemas)
+		foreach (var schema in SchemaCollector.Collect(document).Schemas)
 			KeepUnrecognizedKeywords(schema);
 	}
 
-	/// <summary>
-	/// Moves the unrecognized keywords of a schema to its extensions.
-	/// </summary>
 	private static void KeepUnrecognizedKeywords(OpenApiSchema schema)
 	{
 		foreach (var (keyword, value) in schema.UnrecognizedKeywords ?? new Dictionary<string, JsonNode>())
 			AddKeyword(schema, keyword, value);
 
 		schema.UnrecognizedKeywords = null;
-	}
-
-	/// <summary>
-	/// Moves a reference into "allOf", because the library discards unknown keywords next to it.
-	/// </summary>
-	private static void WrapReference(JsonObject schema)
-	{
-		if (!schema.Remove(OpenApiConstants.DollarRef, out var reference))
-			return;
-
-		if (schema[OpenApiConstants.AllOf] is not JsonArray allOf)
-			schema[OpenApiConstants.AllOf] = allOf = [];
-
-		allOf.Add(new JsonObject { [OpenApiConstants.DollarRef] = reference });
 	}
 
 	/// <summary>
@@ -292,9 +258,8 @@ internal static class SchemaPreservation
 			schema.AllOf = null;
 		}
 
-		bool hasValues = schema.Enum is { Count: > 0 };
-		bool hasNullValue = hasValues && schema.Enum!.Any(value => value.IsJsonNullSentinel());
-		if (hasValues && !hasNullValue)
+		bool rejectsNull = schema.Enum is { Count: > 0 } values && !values.Any(value => value.IsJsonNullSentinel());
+		if (rejectsNull)
 			schema.Enum!.Add(JsonNullSentinel.JsonNull);
 	}
 
@@ -307,24 +272,12 @@ internal static class SchemaPreservation
 		schema.Extensions[keyword] = new JsonNodeExtension(value);
 	}
 
-	/// <summary>
-	/// Removes a preserved value from a schema.
-	/// </summary>
-	/// <returns>The preserved value, or null when the schema does not have it.</returns>
-	private static JsonNode? RemovePreserved(OpenApiSchema schema, string key) =>
+	private static JsonNode? RemoveExtension(OpenApiSchema schema, string key) =>
 		schema.Extensions is not null && schema.Extensions.Remove(key, out var extension)
 			? (extension as JsonNodeExtension)?.Node
 			: null;
 
-	/// <summary>
-	/// Indicates whether a node is the boolean true.
-	/// </summary>
 	private static bool IsTrue(JsonNode? node) => node?.GetValueKind() == JsonValueKind.True;
-
-	/// <summary>
-	/// Indicates whether a node is the boolean false.
-	/// </summary>
-	private static bool IsFalse(JsonNode? node) => node?.GetValueKind() == JsonValueKind.False;
 
 	/// <summary>
 	/// Collects the schemas and the extensions of a document.
@@ -333,6 +286,13 @@ internal static class SchemaPreservation
 	{
 		public HashSet<OpenApiSchema> Schemas { get; } = [];
 		public List<IDictionary<string, IOpenApiExtension>> Extensions { get; } = [];
+
+		public static SchemaCollector Collect(OpenApiDocument document)
+		{
+			var collector = new SchemaCollector();
+			new OpenApiWalker(collector).Walk(document);
+			return collector;
+		}
 
 		public override void Visit(IOpenApiSchema schema)
 		{

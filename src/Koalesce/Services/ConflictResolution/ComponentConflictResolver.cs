@@ -114,11 +114,7 @@ internal class ComponentConflictResolver(IOptions<KoalesceOptions> options, ILog
 			.Replace(CoreConstants.PrefixPlaceholder, component.Source.NamePrefix)
 			.Replace(CoreConstants.SchemaNamePlaceholder, component.Key.Name);
 
-		string name = baseName;
-		for (int suffix = 1; !usedNames.Add(component.Key with { Name = name }); suffix++)
-			name = $"{baseName}_{suffix}";
-
-		return name;
+		return baseName.ToUniqueName(name => !usedNames.Add(component.Key with { Name = name }));
 	}
 
 	/// <summary>

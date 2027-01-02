@@ -5,7 +5,7 @@ namespace Koalesce.Services.ConflictResolution;
 /// </summary>
 internal static class OperationIdResolver
 {
-	private const string PathPrefix = "#/paths/";
+	private const string PathPrefix = $"#/{OpenApiConstants.Paths}/";
 
 	/// <summary>
 	/// Renames the operation ids, and the links to them, in the given sources.
@@ -70,12 +70,6 @@ internal static class OperationIdResolver
 		string prefix = source.HasVirtualPrefix
 			? source.Options.VirtualPrefix!.Replace("/", "").Replace("-", "")
 			: source.NamePrefix;
-		string baseId = $"{prefix}_{id}";
-
-		string uniqueId = baseId;
-		for (int suffix = 1; !usedIds.Add(uniqueId); suffix++)
-			uniqueId = $"{baseId}_{suffix}";
-
-		return uniqueId;
+		return $"{prefix}_{id}".ToUniqueName(uniqueId => !usedIds.Add(uniqueId));
 	}
 }

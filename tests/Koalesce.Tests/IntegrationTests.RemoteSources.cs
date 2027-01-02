@@ -61,6 +61,8 @@ public partial class IntegrationTests
 		"""{ "type": "integer", "exclusiveMinimum": 1, "maximum": 9, "multipleOf": 2 }""")]
 	[InlineData("""{ "type": "integer", "minimum": 1, "exclusiveMinimum": false }""", """{ "type": "integer", "minimum": 1 }""")]
 	[InlineData("""{ "type": "integer", "exclusiveMaximum": 9 }""", """{ "type": "integer", "exclusiveMaximum": 9 }""")]
+	[InlineData("""{ "type": "integer", "minimum": 5, "exclusiveMinimum": 0 }""", """{ "type": "integer", "minimum": 5 }""")]
+	[InlineData("""{ "type": "integer", "maximum": 9, "exclusiveMaximum": 5 }""", """{ "type": "integer", "exclusiveMaximum": 5 }""")]
 	[InlineData("""{ "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 5, "uniqueItems": true }""",
 		"""{ "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 5, "uniqueItems": true }""")]
 	public async Task Koalesce_WhenSwaggerParameterHasRestrictions_ShouldKeepThem(string parameter, string expectedSchema)
@@ -299,6 +301,35 @@ public partial class IntegrationTests
 		// Assert
 		var content = document["paths"]!["/orders"]!["post"]!["requestBody"]!["content"]!.AsObject().Single().Value!;
 		AssertJson("""{ "code": { "type": "string" }, "size": { "type": "integer" } }""", content["schema"]!["properties"]);
+	}
+
+	[Fact]
+	public async Task Koalesce_WhenABodyIsShared_ShouldKeepTheFormatsOfTheOperation()
+	{
+		// Arrange
+		var specification = """
+			{
+				"swagger": "2.0",
+				"info": { "title": "Orders", "version": "v1" },
+				"parameters": { "order": { "name": "order", "in": "body", "schema": { "type": "string" } } },
+				"paths": {
+					"/orders": {
+						"post": {
+							"consumes": ["text/xml"],
+							"parameters": [{ "$ref": "#/parameters/order" }],
+							"responses": { "200": { "description": "OK" } }
+						}
+					}
+				}
+			}
+			""";
+
+		// Act
+		var document = await MergeRemoteSourceAsync(specification);
+
+		// Assert
+		var content = document["paths"]!["/orders"]!["post"]!["requestBody"]!["content"]!.AsObject();
+		Assert.Equal("text/xml", content.Single().Key);
 	}
 
 	[Theory]
@@ -558,6 +589,35 @@ public partial class IntegrationTests
 		var parameters = document["paths"]!["/orders"]!["post"]!["parameters"]!.AsArray();
 		Assert.True((bool?)parameters.Single(parameter => (string?)parameter!["name"] == "ids")!["uniqueItems"]);
 		Assert.Equal("file", (string?)parameters.Single(parameter => (string?)parameter!["name"] == "photo")!["type"]);
+	}
+
+	[Fact]
+	public async Task Koalesce_WhenOutputIsSwagger_ShouldKeepABodyThatAlsoAcceptsAForm()
+	{
+		// Arrange
+		var specification = """
+			{
+				"swagger": "2.0",
+				"info": { "title": "Orders", "version": "v1" },
+				"paths": {
+					"/orders": {
+						"post": {
+							"consumes": ["application/json", "multipart/form-data"],
+							"parameters": [{ "name": "ids", "in": "body", "schema": { "type": "array", "items": { "type": "string" } } }],
+							"responses": { "200": { "description": "OK" } }
+						}
+					}
+				}
+			}
+			""";
+
+		// Act
+		var document = await MergeRemoteSourceAsync(specification, version: "2.0");
+
+		// Assert
+		var operation = document["paths"]!["/orders"]!["post"]!;
+		Assert.Equal("body", (string?)operation["parameters"]!.AsArray().Single()!["in"]);
+		AssertJson("""["application/json"]""", operation["consumes"]);
 	}
 
 	[Fact]
