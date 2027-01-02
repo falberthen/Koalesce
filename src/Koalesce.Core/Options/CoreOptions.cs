@@ -43,10 +43,10 @@ public class CoreOptions : IValidatableObject
 	public string SchemaConflictPattern { get; set; } = CoreConstants.DefaultSchemaConflictPattern;
 
 	/// <summary>
-	/// If true, the merge process will fail and throw an exception if ANY source API cannot be loaded.
-	/// If false (default), unreachable sources are logged and skipped, allowing the Gateway to start partially.
+	/// If true, the merge fails when any source cannot be loaded.
+	/// If false (default), the sources that cannot be loaded are skipped.
 	/// </summary>
-	public bool FailOnServiceLoadError { get; set; } = false;
+	public bool FailOnSourceLoadError { get; set; }
 
 	/// <summary>
 	/// HTTP request timeout in seconds for fetching API specifications.

@@ -37,7 +37,7 @@ internal partial class OpenApiDefinitionLoader
 	{
 		_httpClientFactory = httpClientFactory;
 		_logger = logger;
-		_failOnLoadError = options.Value.FailOnServiceLoadError;
+		_failOnLoadError = options.Value.FailOnSourceLoadError;
 
 		_readerSettings.Readers[OpenApiConstants.Yaml] = _yamlReader;
 		_readerSettings.Readers[OpenApiConstants.Yml] = _yamlReader;
