@@ -9,7 +9,7 @@ internal static class SpecificationReader
 	{
 		bool isSwagger = path.Contains(".openapi-2.0.");
 		if (isSwagger)
-			return SwaggerConverter.Convert(File.ReadAllText(path));
+			return OpenApi2Converter.Convert(File.ReadAllText(path));
 
 		bool isJson = Path.GetExtension(path) == ".json";
 		if (isJson)

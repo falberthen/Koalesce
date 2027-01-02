@@ -39,14 +39,14 @@ internal static class PathItemOutput
 		/// <inheritdoc/>
 		public void Write(IOpenApiWriter writer, OpenApiSpecVersion specVersion)
 		{
-			bool isSwagger = specVersion == OpenApiSpecVersion.OpenApi2_0;
+			bool isOpenApi2 = specVersion == OpenApiSpecVersion.OpenApi2_0;
 			writer.WriteStartObject();
 
 			foreach (var (name, pathItem) in pathItems)
 			{
 				writer.WritePropertyName(name);
 
-				if (isSwagger)
+				if (isOpenApi2)
 					pathItem.SerializeAsV2(writer);
 				else
 					pathItem.SerializeAsV3(writer);

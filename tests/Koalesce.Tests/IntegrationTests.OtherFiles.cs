@@ -153,7 +153,7 @@ public partial class IntegrationTests
 	}
 
 	[Fact]
-	public async Task Koalesce_WhenSwaggerReferencesOtherFiles_ShouldCopyTheirContent()
+	public async Task Koalesce_WhenOpenApi2ReferencesOtherFiles_ShouldCopyTheirContent()
 	{
 		// Arrange
 		var handler = new RemoteFilesHandler(new()

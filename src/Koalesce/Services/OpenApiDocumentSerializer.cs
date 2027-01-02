@@ -37,7 +37,7 @@ internal partial class OpenApiDocumentSerializer
 			PathItemOutput.Prepare(document);
 
 		if (_version == OpenApiSpecVersion.OpenApi2_0)
-			SwaggerOutput.Prepare(document);
+			OpenApi2Output.Prepare(document);
 
 		string serialized = isYaml
 			? SerializeAsYaml(document)

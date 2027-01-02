@@ -5,7 +5,7 @@ namespace Koalesce.Tests.Helpers;
 /// <summary>
 /// Converts Swagger 2.0 specifications to OpenAPI 3.0 without the library that Koalesce uses.
 /// </summary>
-internal static class SwaggerConverter
+internal static class OpenApi2Converter
 {
 	private static readonly string[] ParameterFields = [Keyword.Name, Keyword.In, Keyword.Description, Keyword.Required];
 

@@ -1,9 +1,9 @@
 namespace Koalesce.Services;
 
 /// <summary>
-/// Keeps the values of a Swagger 2.0 source that Microsoft.OpenApi changes when it converts the source to OpenAPI 3.
+/// Keeps the values of a OpenAPI 2.0 source that Microsoft.OpenApi changes when it converts the source to OpenAPI 3.
 /// </summary>
-internal static partial class SwaggerInput
+internal static partial class OpenApi2Input
 {
 	// These keys hold the values until the source is converted.
 	private const string NoContentKey = $"{KoalesceConstants.PreservedKeyPrefix}no-content";
@@ -22,7 +22,7 @@ internal static partial class SwaggerInput
 	/// <summary>
 	/// Prepares a source before its conversion.
 	/// </summary>
-	/// <param name="specification">The Swagger 2.0 document.</param>
+	/// <param name="specification">The OpenAPI 2.0 document.</param>
 	/// <param name="address">The address of the document.</param>
 	public static void Prepare(JsonObject specification, Uri address)
 	{
@@ -203,8 +203,8 @@ internal static partial class SwaggerInput
 	/// </summary>
 	private static string GetComponentAddress(Match reference)
 	{
-		string swaggerSection = reference.Groups["section"].Value;
-		string section = swaggerSection == OpenApiConstants.Definitions ? OpenApiConstants.Schemas : swaggerSection;
+		string originalSection = reference.Groups["section"].Value;
+		string section = originalSection == OpenApiConstants.Definitions ? OpenApiConstants.Schemas : originalSection;
 
 		return $"#/{OpenApiConstants.Components}/{section}/";
 	}

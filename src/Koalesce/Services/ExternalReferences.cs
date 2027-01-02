@@ -9,7 +9,7 @@ internal sealed partial class ExternalReferences(JsonObject specification, Uri a
 	private const int MaxCopies = 50_000;
 	private const int MaxParallelReads = 8;
 
-	private readonly bool _isSwagger = specification.ContainsKey(OpenApiConstants.Swagger);
+	private readonly bool _isOpenApi2 = specification.ContainsKey(OpenApiConstants.Swagger);
 	private readonly ConcurrentDictionary<Uri, JsonNode?> _files = new();
 	private readonly Dictionary<(string Kind, string Address), string> _names = [];
 	private readonly List<string> _unresolved = [];
@@ -118,7 +118,7 @@ internal sealed partial class ExternalReferences(JsonObject specification, Uri a
 			section[name] = copy;
 		}
 
-		string sectionAddress = _isSwagger ? "#" : $"#/{OpenApiConstants.Components}";
+		string sectionAddress = _isOpenApi2 ? "#" : $"#/{OpenApiConstants.Components}";
 		reference.Owner[reference.Key] = $"{sectionAddress}/{GetSectionName(reference.Kind!)}/{name}";
 		return isNew ? copyReferences : [];
 	}
@@ -199,7 +199,7 @@ internal sealed partial class ExternalReferences(JsonObject specification, Uri a
 		return reference.Owner.Parent?.Parent == components ? 1 : 2;
 	}
 
-	private JsonObject? FindComponents() => _isSwagger ? specification : specification[OpenApiConstants.Components] as JsonObject;
+	private JsonObject? FindComponents() => _isOpenApi2 ? specification : specification[OpenApiConstants.Components] as JsonObject;
 
 	private JsonObject GetSection(string kind)
 	{
@@ -213,7 +213,7 @@ internal sealed partial class ExternalReferences(JsonObject specification, Uri a
 	}
 
 	private string GetSectionName(string kind) =>
-		_isSwagger && kind == OpenApiConstants.Schemas ? OpenApiConstants.Definitions : kind;
+		_isOpenApi2 && kind == OpenApiConstants.Schemas ? OpenApiConstants.Definitions : kind;
 
 	/// <summary>
 	/// Returns the last part of an address, such as "Pet" in "schemas.yaml#/Pet" or "schemas/Pet.yaml".
