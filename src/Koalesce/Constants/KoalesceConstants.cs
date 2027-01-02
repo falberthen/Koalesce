@@ -30,6 +30,6 @@ public static class KoalesceConstants
 	];
 
 	public const string UnsupportedOpenApiVersionError =
-		"Unsupported OpenAPI version: {0}. Supported versions: {1}";
+		"Unsupported OpenApiVersion: '{0}'. Supported versions: {1}. The last number is optional, as in '3.1'.";
 	#endregion
 }

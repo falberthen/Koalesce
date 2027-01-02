@@ -7,29 +7,18 @@ internal partial class OpenApiDocumentSerializer
 {
 	private readonly KoalesceOptions _options;
 	private readonly OpenApiSpecVersion _version;
+	private readonly bool _hasPatchVersion;
 
 	/// <summary>
-	/// Initializes the serializer and validates the configured version.
+	/// Initializes the serializer for the configured version.
 	/// </summary>
 	public OpenApiDocumentSerializer(IOptions<KoalesceOptions> options)
 	{
 		_options = options.Value;
 
-		if (_options.OpenApiVersion is null || !KoalesceConstants.SupportedOpenApiVersions.Contains(_options.OpenApiVersion))
-		{
-			throw new NotSupportedException(string.Format(
-				KoalesceConstants.UnsupportedOpenApiVersionError,
-				_options.OpenApiVersion,
-				string.Join(", ", KoalesceConstants.SupportedOpenApiVersions)));
-		}
-
-		_version = _options.OpenApiVersion[..3] switch
-		{
-			"2.0" => OpenApiSpecVersion.OpenApi2_0,
-			"3.0" => OpenApiSpecVersion.OpenApi3_0,
-			"3.1" => OpenApiSpecVersion.OpenApi3_1,
-			_ => OpenApiSpecVersion.OpenApi3_2
-		};
+		var version = System.Version.Parse(_options.OpenApiVersion);
+		_version = Enum.Parse<OpenApiSpecVersion>($"OpenApi{version.Major}_{version.Minor}");
+		_hasPatchVersion = version.Build >= 0;
 	}
 
 	/// <summary>
@@ -56,6 +45,9 @@ internal partial class OpenApiDocumentSerializer
 
 		// The library adds a slash to the expressions that mean the whole body.
 		serialized = WholeBodyRegex().Replace(serialized, "");
+
+		if (!_hasPatchVersion)
+			return serialized;
 
 		// The library always writes its own patch version.
 		return PatchVersionRegex().Replace(serialized, $"${{key}}{_options.OpenApiVersion}", count: 1);

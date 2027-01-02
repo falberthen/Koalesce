@@ -174,6 +174,21 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 	}
 
 	[Theory]
+	[InlineData("2.1")]
+	[InlineData("3")]
+	[InlineData("3.3")]
+	[InlineData("3.1.9")]
+	[InlineData("latest")]
+	public void Koalesce_WhenOpenApiVersionIsNotSupported_ShouldThrowValidationException(string version)
+	{
+		// Act
+		var exception = Assert.Throws<OptionsValidationException>(() => GetOptions(("OpenApiVersion", version)));
+
+		// Assert
+		Assert.Contains($"Unsupported OpenApiVersion: '{version}'", exception.Message);
+	}
+
+	[Theory]
 	[InlineData("0", "10", "30", "AbsoluteExpirationSeconds (0) must be greater than zero")]
 	[InlineData("10", "-1", "30", "SlidingExpirationSeconds (-1) must be greater than zero")]
 	[InlineData("10", "20", "30", "SlidingExpirationSeconds (20) cannot be greater than AbsoluteExpirationSeconds (10)")]
