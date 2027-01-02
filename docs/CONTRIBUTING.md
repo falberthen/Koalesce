@@ -56,7 +56,7 @@ samples/Koalesce.Samples.sln
 
 - **One concern per PR** - Keep PRs focused and atomic
 - **Write tests** - New features and bug fixes should include tests
-- **Follow code style** - Match existing patterns in the codebase
+- **Follow code style** - Match existing patterns in the codebase and the practices in [AGENTS.md](../AGENTS.md)
 - **Update documentation** - If your change affects public APIs
 
 ---
