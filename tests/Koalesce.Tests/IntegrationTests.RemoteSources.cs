@@ -117,6 +117,8 @@ public partial class IntegrationTests
 	[InlineData("no")]
 	[InlineData(".NaN")]
 	[InlineData("16_9")]
+	[InlineData("0x1F")]
+	[InlineData("1e3")]
 	[InlineData("+01:00")]
 	public async Task Koalesce_WhenTextLooksLikeAnotherTypeInYaml_ShouldWriteItWithQuotes(string title)
 	{
@@ -798,6 +800,17 @@ public partial class IntegrationTests
 		{
 			File.Delete(file);
 		}
+	}
+
+	[Fact]
+	public async Task Koalesce_WhenYamlHasATabInAnEmptyLine_ShouldLoadTheSource()
+	{
+		// Arrange & Act
+		var document = await MergeRemoteSourceAsync(
+			"openapi: 3.0.1\ninfo:\n  title: Orders\n  version: v1\n\t\npaths:\n  /orders:\n    get:\n      responses:\n        '200':\n          description: OK\n");
+
+		// Assert
+		Assert.NotNull(document["paths"]!["/orders"]!["get"]);
 	}
 
 	[Fact]

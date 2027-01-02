@@ -54,6 +54,23 @@ public partial class IntegrationTests
 		Assert.NotNull(document["paths"]!["/shared"]!["post"]!["responses"]!["202"]);
 	}
 
+	[Theory]
+	[InlineData("webhooks")]
+	[InlineData("x-webhooks")]
+	public async Task Koalesce_WhenSourceBeforeOpenApi31HasWebhooks_ShouldReadThem(string key)
+	{
+		// Arrange
+		string source = CreateWebhookSpecification("Orders", "string").Replace("3.1.0", "3.0.1").Replace("\"webhooks\"", $"\"{key}\"");
+
+		// Act
+		var document = await MergeRemoteSourceAsync(source);
+
+		// Assert
+		Assert.Null(document["x-webhooks"]);
+		Assert.Equal(["/shared"], document["paths"]!.AsObject().Select(path => path.Key));
+		Assert.Equal("#/components/schemas/Event", (string?)document["webhooks"]!["changed"]!["post"]!["requestBody"]!["content"]!["application/json"]!["schema"]!["$ref"]);
+	}
+
 	[Fact]
 	public async Task Koalesce_WhenSourceOnlyHasWebhooks_ShouldNotSkipIt()
 	{
