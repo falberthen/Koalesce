@@ -23,19 +23,8 @@ internal static class KoalesceConstants
 	public const string PreservedKeyPrefix = "x-koalesce-";
 	#endregion
 
-	#region OpenAPI Supported Versions
-	/// <summary>
-	/// Supported OpenAPI specification versions for input and output.
-	/// </summary>
-	public static readonly HashSet<string> SupportedOpenApiVersions =
-	[
-		OpenApi2Version,
-		"3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4",
-		"3.1.0", "3.1.1", "3.1.2",
-		"3.2.0"
-	];
-
+	#region OpenApiVersion Validation Messages
 	public const string UnsupportedOpenApiVersionError =
-		"Unsupported OpenApiVersion: '{0}'. Supported versions: {1}. The last number is optional, as in '3.1'.";
+		"Unsupported OpenApiVersion: '{0}'. Supported versions: 2.0, 3.0.x, 3.1.x and 3.2.x. The last number is optional, as in '3.1'.";
 	#endregion
 }
