@@ -3,7 +3,7 @@ namespace Koalesce.Services;
 /// <summary>
 /// Prepares a document to be written as OpenAPI 2.0.
 /// </summary>
-internal static class OpenApi2Output
+internal static partial class OpenApi2Output
 {
 	private const string SchemeDelimiter = "://";
 
@@ -37,17 +37,14 @@ internal static class OpenApi2Output
 	/// </summary>
 	private static void PrepareServers(OpenApiDocument document)
 	{
-		string? firstUrl = document.Servers?.FirstOrDefault()?.Url;
+		string? firstUrl = document.Servers?.FirstOrDefault() is { } server ? FillVariables(server) : null;
 		RemoveRelativeServers(document.Servers);
 
 		bool hasHost = document.Servers is { Count: > 0 };
 		bool isBasePath = firstUrl?.StartsWith('/') == true && !firstUrl.StartsWith("//");
 
 		if (!hasHost && isBasePath)
-		{
-			document.Extensions ??= new Dictionary<string, IOpenApiExtension>();
-			document.Extensions[OpenApiConstants.BasePath] = new JsonNodeExtension(firstUrl!);
-		}
+			document.SetField(OpenApiConstants.BasePath, firstUrl!);
 	}
 
 	/// <summary>
@@ -76,7 +73,15 @@ internal static class OpenApi2Output
 	{
 		bool isBasic = string.Equals(scheme.Scheme, OpenApiConstants.Basic, StringComparison.OrdinalIgnoreCase);
 		bool isToken = scheme.Type == SecuritySchemeType.Http && !isBasic;
+		bool isUnsupportedLogin = scheme.Type == SecuritySchemeType.OpenIdConnect
+			|| (scheme.Type == SecuritySchemeType.OAuth2 && !HasFlow(scheme.Flows));
 		bool isCookie = scheme.Type == SecuritySchemeType.ApiKey && scheme.In == ParameterLocation.Cookie;
+
+		if (isUnsupportedLogin)
+		{
+			scheme.Scheme = OpenApiConstants.Bearer;
+			isToken = true;
+		}
 
 		if (isToken)
 		{
@@ -94,45 +99,96 @@ internal static class OpenApi2Output
 			scheme.In = ParameterLocation.Header;
 	}
 
+	/// <summary>
+	/// Indicates whether there is a flow that exists in OpenAPI 2.0.
+	/// </summary>
+	private static bool HasFlow(OpenApiOAuthFlows? flows) =>
+		flows is not null && (flows.Implicit ?? flows.Password ?? flows.ClientCredentials ?? flows.AuthorizationCode) is not null;
+
+	/// <summary>
+	/// Removes the repeated scopes, and the ones of schemes that are not OAuth, which cannot have them in OpenAPI 2.0.
+	/// </summary>
+	private static void RemoveScopes(OpenApiOperation operation)
+	{
+		foreach (var requirement in operation.Security ?? [])
+		{
+			foreach (var (scheme, scopes) in requirement.ToList())
+				requirement[scheme] = scheme.Type == SecuritySchemeType.OAuth2 ? scopes.Distinct().ToList() : [];
+		}
+
+		// Requirements with different scopes can become equal.
+		operation.Security = operation.Security?.DistinctBy(GetText).ToList();
+
+		static string GetText(OpenApiSecurityRequirement requirement) =>
+			string.Join('|', requirement.Select(scheme => $"{scheme.Key.Reference.Id}:{string.Join(',', scheme.Value)}"));
+	}
+
 	private static void RemoveRelativeServers(IList<OpenApiServer>? servers)
 	{
 		foreach (var server in servers?.ToList() ?? [])
 		{
-			bool hasNoScheme = server.Url?.StartsWith("//") == true;
-			if (hasNoScheme)
-				server.Url = $"{Uri.UriSchemeHttps}:{server.Url}";
-
-			bool isAbsolute = server.Url?.Contains(SchemeDelimiter) == true;
 			bool startsWithVariable = server.Url?.StartsWith('{') == true;
+			string url = FillVariables(server);
 
+			bool hasNoScheme = url.StartsWith("//");
+			server.Url = hasNoScheme ? $"{Uri.UriSchemeHttps}:{url}" : url;
+
+			bool isAbsolute = server.Url.Contains(SchemeDelimiter) && Uri.TryCreate(server.Url, UriKind.Absolute, out _);
 			if (!isAbsolute || startsWithVariable)
 				servers!.Remove(server);
 		}
 	}
 
+	/// <summary>
+	/// Returns the URL of a server with the default values of its variables. A variable without a value is written as its name.
+	/// </summary>
+	private static string FillVariables(OpenApiServer server)
+	{
+		string url = VariableRegex().Replace(server.Url ?? "", match =>
+		{
+			string name = match.Groups["name"].Value;
+			OpenApiServerVariable? variable = null;
+			server.Variables?.TryGetValue(name, out variable);
+			return variable?.Default ?? variable?.Enum?.FirstOrDefault() ?? name;
+		});
+
+		server.Url = url;
+		server.Variables = null;
+		return url;
+	}
+
+	/// <summary>
+	/// Matches a variable in a URL, such as "{region}".
+	/// </summary>
+	[GeneratedRegex(@"\{(?<name>[^}]+)\}")]
+	private static partial Regex VariableRegex();
+
 	private static void PrepareOperation(OpenApiOperation operation)
 	{
 		RemoveRelativeServers(operation.Servers);
-		RemoveFormFormats(operation.RequestBody?.Content);
+		RemoveScopes(operation);
+		KeepBodyOrForm(operation.RequestBody?.Content);
 
-		var fields = operation.RequestBody?.Content?.Values.SelectMany(content => content.Schema?.Properties?.Values ?? []) ?? [];
+		var forms = operation.RequestBody?.Content?.Where(format => IsForm(format.Key)).Select(format => format.Value) ?? [];
+		var fields = forms.SelectMany(form => form.Schema?.Properties?.Values ?? []);
 		foreach (var field in fields.OfType<OpenApiSchema>())
 			KeepUpload(field);
 	}
 
 	/// <summary>
-	/// Keeps the body when it also accepts a form, because OpenAPI 2.0 cannot have both. A form with a file is kept.
+	/// Keeps the body or the form of an operation that accepts both, because OpenAPI 2.0 cannot have both. A form with a file is kept.
 	/// </summary>
-	private static void RemoveFormFormats(IDictionary<string, IOpenApiMediaType>? content)
+	private static void KeepBodyOrForm(IDictionary<string, IOpenApiMediaType>? content)
 	{
 		var formFormats = content?.Keys.Where(IsForm).ToList() ?? [];
-		bool hasOtherFormat = content?.Count > formFormats.Count;
+		var bodyFormats = content?.Keys.Except(formFormats).ToList() ?? [];
 		bool hasFile = formFormats.Any(format => content![format].Schema?.Properties?.Values.Any(IsFile) == true);
 
-		if (!hasOtherFormat || hasFile)
+		bool hasBoth = formFormats.Count > 0 && bodyFormats.Count > 0;
+		if (!hasBoth)
 			return;
 
-		foreach (string format in formFormats)
+		foreach (string format in hasFile ? bodyFormats : formFormats)
 			content!.Remove(format);
 	}
 
@@ -144,11 +200,8 @@ internal static class OpenApi2Output
 
 	private static void KeepUniqueItems(IOpenApiParameter item)
 	{
-		if (item is not OpenApiParameter { Schema.UniqueItems: true } parameter)
-			return;
-
-		parameter.Extensions ??= new Dictionary<string, IOpenApiExtension>();
-		parameter.Extensions[OpenApiConstants.UniqueItems] = new JsonNodeExtension(true);
+		if (item is OpenApiParameter { Schema.UniqueItems: true } parameter)
+			parameter.SetField(OpenApiConstants.UniqueItems, true);
 	}
 
 	/// <summary>
@@ -161,7 +214,6 @@ internal static class OpenApi2Output
 
 		field.Type = null;
 		field.Format = null;
-		field.Extensions ??= new Dictionary<string, IOpenApiExtension>();
-		field.Extensions[OpenApiConstants.Type] = new JsonNodeExtension("file");
+		field.SetField(OpenApiConstants.Type, "file");
 	}
 }
