@@ -149,6 +149,17 @@ public class CliStandaloneTests
 	}
 
 	[Fact]
+	public async Task KoalesceForOpenAPICLI_WhenOutputIsRedirected_ShouldNotStretchTheBanner()
+	{
+		const int maxBannerWidth = 90;
+
+		var result = await CliTestHelpers.RunKoalesceCliAsync("missing.json", _outputPath);
+
+		string title = result.Output.Split('\n').First(line => line.Contains("Koalesce CLI"));
+		Assert.InRange(title.Length, 1, maxBannerWidth);
+	}
+
+	[Fact]
 	public async Task KoalesceForOpenAPICLI_WhenRunWithVersionCommand_ShouldDisplayVersionAndExit()
 	{
 		var cliDllPath = CliTestHelpers.GetCliDllPath();
