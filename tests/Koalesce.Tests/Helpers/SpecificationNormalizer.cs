@@ -87,6 +87,9 @@ internal static class SpecificationNormalizer
 			operation[Keyword.Servers] ??= inheritedServers?.DeepClone();
 			operation[Keyword.Security] ??= document[Keyword.Security]?.DeepClone();
 		}
+
+		foreach (var (_, webhook) in document[Keyword.Webhooks] as JsonObject ?? [])
+			webhook![Keyword.Post]![Keyword.Security] ??= document[Keyword.Security]?.DeepClone();
 	}
 
 	private static void Normalize(JsonNode? node)

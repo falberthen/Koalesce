@@ -17,7 +17,7 @@ internal static class SwaggerOutput
 		foreach (var parameter in document.Components?.Parameters?.Values ?? [])
 			KeepUniqueItems(parameter);
 
-		foreach (var path in document.Paths.Values)
+		foreach (var path in document.GetPathItems())
 			PreparePath(path);
 	}
 
@@ -60,7 +60,7 @@ internal static class SwaggerOutput
 		foreach (var parameter in path.Parameters ?? [])
 			KeepUniqueItems(parameter);
 
-		foreach (var operation in path.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
+		foreach (var operation in path.GetOperations())
 		{
 			RemoveRelativeServers(operation.Servers);
 

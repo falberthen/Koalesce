@@ -35,6 +35,7 @@ Each source must have **either** `Url` **or** `FilePath`:
 
 - A relative server URL, such as `/api`, is completed with the `Url` of its source. A source read from `FilePath` has no address, so the URL stays relative. Use `ApiGatewayBaseUrl` to replace it.
 - `externalDocs` and the extensions (`x-...`) at the root of a document are only kept when there is a single source, because they would also describe the other APIs.
+- A `$ref` to another file is read only when the file is at the same address as the `Url`, or in the folder of the `FilePath`. Others are kept as they are, and a warning is logged.
 
 ---
 

@@ -3,6 +3,8 @@ namespace Koalesce.Tests;
 public partial class IntegrationTests
 {
 	private const string _remoteSourceUrl = "https://orders.test/docs/openapi.json";
+	private const string _ordersUrl = "https://orders.test/openapi.json";
+	private const string _stockUrl = "https://stock.test/openapi.json";
 
 	[Theory]
 	[InlineData("/api/v3", "https://orders.test/api/v3")]
@@ -777,6 +779,33 @@ public partial class IntegrationTests
 		Assert.Equal(["/sales/orders", "/sales//orders"], document["paths"]!.AsObject().Select(path => path.Key));
 	}
 
+	[Fact]
+	public async Task Koalesce_WhenYamlEndsInsideATextBlock_ShouldNotAddACharacter()
+	{
+		// Arrange
+		const string specification = """
+			openapi: 3.0.1
+			paths:
+			  /orders:
+			    get:
+			      responses:
+			        '200':
+			          description: OK
+			info:
+			  title: Orders
+			  version: v1
+			x-note: |
+			  Last line
+			""";
+		var source = new ApiSource { Url = "https://orders.test/openapi.yaml" };
+
+		// Act
+		var document = await MergeRemoteSourcesAsync(new RemoteSourceHandler(specification), OpenApi31, source);
+
+		// Assert
+		Assert.Equal("Last line", ((string?)document["x-note"])?.TrimEnd('\n'));
+	}
+
 	/// <summary>
 	/// Creates a Swagger 2.0 parameter that is named after its location.
 	/// </summary>
@@ -820,17 +849,26 @@ public partial class IntegrationTests
 	/// <summary>
 	/// Merges a specification that is served at a fixed URL.
 	/// </summary>
-	private async Task<JsonNode> MergeRemoteSourceAsync(string specification, string version = OpenApi31, string? virtualPrefix = null)
+	private Task<JsonNode> MergeRemoteSourceAsync(string specification, string version = OpenApi31, string? virtualPrefix = null) =>
+		MergeRemoteSourcesAsync(
+			new RemoteSourceHandler(specification),
+			version,
+			new ApiSource { Url = _remoteSourceUrl, VirtualPrefix = virtualPrefix });
+
+	/// <summary>
+	/// Merges the given sources and sends their requests to a handler.
+	/// </summary>
+	private async Task<JsonNode> MergeRemoteSourcesAsync(HttpMessageHandler handler, string version, params ApiSource[] sources)
 	{
 		var koalescingApi = await StartWebApplicationAsync(_contractSettings,
 			builder => builder.Services.AddKoalesce(
 				builder.Configuration,
 				options =>
 				{
-					options.Sources = [new ApiSource { Url = _remoteSourceUrl, VirtualPrefix = virtualPrefix }];
+					options.Sources = [.. sources];
 					options.OpenApiVersion = version;
 				},
-				client => client.ConfigurePrimaryHttpMessageHandler(() => new RemoteSourceHandler(specification))));
+				client => client.ConfigurePrimaryHttpMessageHandler(() => handler)));
 
 		string document = await _httpClient.GetStringAsync(_mergedOpenApiPath);
 		await koalescingApi.StopAsync();
@@ -845,5 +883,24 @@ public partial class IntegrationTests
 	{
 		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
 			Task.FromResult(new HttpResponseMessage { Content = new StringContent(specification) });
+	}
+
+	/// <summary>
+	/// Answers the requests with the content of each URL, and records them.
+	/// </summary>
+	private class RemoteFilesHandler(Dictionary<string, string> files) : HttpMessageHandler
+	{
+		public ConcurrentBag<string> RequestedUrls { get; } = [];
+
+		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+		{
+			string url = request.RequestUri!.AbsoluteUri;
+			RequestedUrls.Add(url);
+
+			var response = files.TryGetValue(url, out string? content)
+				? new HttpResponseMessage { Content = new StringContent(content) }
+				: new HttpResponseMessage(HttpStatusCode.NotFound);
+			return Task.FromResult(response);
+		}
 	}
 }

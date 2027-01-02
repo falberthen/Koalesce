@@ -33,6 +33,9 @@ internal class OpenApiDocumentMerger(
 					.Prepend("None of the configured API sources could be loaded.")));
 		}
 
+		// Links contain the names of path parameters.
+		EquivalentPaths.Resolve(sources);
+
 		// Links are part of the components, so the operation ids must be final before comparing them.
 		OperationIdResolver.Resolve(sources);
 		conflictResolver.Resolve(sources, report);
@@ -63,7 +66,7 @@ internal class OpenApiDocumentMerger(
 	}
 
 	/// <summary>
-	/// Adds the servers, paths, components and tags of a source to the merged document.
+	/// Adds the servers, paths, webhooks, components and tags of a source to the merged document.
 	/// </summary>
 	private void MergeSource(LoadedSource source, OpenApiDocument target, MergeReportBuilder report)
 	{
@@ -73,6 +76,7 @@ internal class OpenApiDocumentMerger(
 		var servers = usesGateway ? [] : MergeServers(source, document, target.Servers!);
 
 		pathMerger.MergePaths(source, document, target.Paths, servers, report);
+		MergeWebhooks(source, document, target);
 		MergeComponents(document.Components, target.Components!);
 		MergeTags(source.Options, document, target);
 
@@ -80,6 +84,28 @@ internal class OpenApiDocumentMerger(
 		bool hasSingleSource = _options.Sources.Count == 1;
 		if (hasSingleSource)
 			CopyDocumentFields(document, target);
+	}
+
+	/// <summary>
+	/// Adds the webhooks of a source. A name that another source already uses receives a prefix.
+	/// </summary>
+	private static void MergeWebhooks(LoadedSource source, OpenApiDocument document, OpenApiDocument target)
+	{
+		if (document.Webhooks is not { Count: > 0 } webhooks)
+			return;
+
+		target.Webhooks ??= new Dictionary<string, IOpenApiPathItem>();
+		var usedNames = target.Webhooks.Keys.ToHashSet();
+
+		foreach (var (name, webhook) in webhooks)
+		{
+			foreach (var operation in webhook.GetOperations())
+				operation.Security ??= document.Security;
+
+			bool isUsed = usedNames.Contains(name);
+			string mergedName = isUsed ? $"{source.NamePrefix}_{name}" : name;
+			target.Webhooks.Add(mergedName.ToUniqueName(target.Webhooks.ContainsKey), webhook);
+		}
 	}
 
 	/// <summary>
@@ -149,7 +175,7 @@ internal class OpenApiDocumentMerger(
 	}
 
 	/// <summary>
-	/// Prefixes the tags of a source, tags its untagged operations and adds the tags to the merged document.
+	/// Prefixes the tags of a source, tags the untagged operations of its paths and adds the tags to the merged document.
 	/// </summary>
 	private void MergeTags(ApiSource source, OpenApiDocument document, OpenApiDocument target)
 	{
@@ -166,12 +192,18 @@ internal class OpenApiDocumentMerger(
 		}
 
 		var defaultTags = GetDefaultTags(source, documentTags);
+		var pathOperations = document.Paths.Values.SelectMany(path => path.GetOperations()).ToHashSet();
 
-		foreach (var operation in document.Paths.Values.SelectMany(path => path.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>()))
+		foreach (var operation in document.GetOperations())
 		{
-			var names = operation.Tags is { Count: > 0 }
-				? operation.Tags.Where(tag => tag.Name is not null).Select(tag => ApplyPrefix(tag.Name!))
-				: defaultTags;
+			bool isUntagged = operation.Tags is not { Count: > 0 };
+			bool isWebhook = !pathOperations.Contains(operation);
+			if (isUntagged && isWebhook)
+				continue;
+
+			var names = isUntagged
+				? defaultTags
+				: operation.Tags!.Where(tag => tag.Name is not null).Select(tag => ApplyPrefix(tag.Name!));
 			operation.Tags = names.Select(name => new OpenApiTagReference(name)).ToHashSet();
 
 			foreach (var tag in operation.Tags.Where(tag => mergedNames.Add(tag.Name)))

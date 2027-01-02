@@ -43,6 +43,10 @@ internal partial class OpenApiDocumentSerializer
 
 		SchemaPreservation.Restore(document, _version);
 
+		bool isBeforeVersion31 = _version < OpenApiSpecVersion.OpenApi3_1;
+		if (isBeforeVersion31)
+			PathItemOutput.Prepare(document);
+
 		if (_version == OpenApiSpecVersion.OpenApi2_0)
 			SwaggerOutput.Prepare(document);
 

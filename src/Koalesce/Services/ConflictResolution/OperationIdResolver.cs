@@ -27,7 +27,7 @@ internal static class OperationIdResolver
 
 		SpecificationWalker.Visit(source.Specification, (obj, section) =>
 		{
-			if (section == OpenApiConstants.Links || GetText(obj, OpenApiConstants.OperationId) is not { Length: > 0 } id)
+			if (section == OpenApiConstants.Links || obj.GetText(OpenApiConstants.OperationId) is not { Length: > 0 } id)
 				return;
 
 			if (!newIds.TryGetValue(id, out string? newId))
@@ -48,12 +48,12 @@ internal static class OperationIdResolver
 			if (section != OpenApiConstants.Links)
 				return;
 
-			if (GetText(obj, OpenApiConstants.OperationId) is { } id && newIds.TryGetValue(id, out string? newId))
+			if (obj.GetText(OpenApiConstants.OperationId) is { } id && newIds.TryGetValue(id, out string? newId))
 				obj[OpenApiConstants.OperationId] = newId;
 
-			if (source.HasVirtualPrefix && GetText(obj, OpenApiConstants.OperationRef) is { } reference && reference.StartsWith(PathPrefix))
+			if (source.HasVirtualPrefix && obj.GetText(OpenApiConstants.OperationRef) is { } reference && reference.StartsWith(PathPrefix))
 			{
-				string virtualPrefix = $"/{source.Options.VirtualPrefix!.Trim('/')}".Replace("~", "~0").Replace("/", "~1");
+				string virtualPrefix = $"/{source.Options.VirtualPrefix!.Trim('/')}".ToPointerSegment();
 				obj[OpenApiConstants.OperationRef] = PathPrefix + virtualPrefix + reference[PathPrefix.Length..];
 			}
 		});
@@ -78,10 +78,4 @@ internal static class OperationIdResolver
 
 		return uniqueId;
 	}
-
-	/// <summary>
-	/// Returns the text of a property, or null when it is not a text.
-	/// </summary>
-	private static string? GetText(JsonObject obj, string key) =>
-		obj[key] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
 }

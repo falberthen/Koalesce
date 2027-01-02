@@ -8,6 +8,12 @@ All notable changes to **Koalesce** will be documented in this file.
 
 ## [1.0.0-beta.12] - Unreleased
 
+### Added
+
+- **Webhooks**: `webhooks` are now merged. OpenAPI 3.0 and Swagger 2.0 do not have them, so they are written as `x-webhooks`.
+- **Equivalent paths**: Paths that differ only in the names of their parameters, such as `/users/{id}` and `/users/{userId}`, are now merged when they are in different sources. They use the names of the first source.
+- **References to other files**: A `$ref` to another file is now read when the file is at the address or in the folder of its source.
+
 ### Fixed
 
 - **Nullable fields**: `nullable: true` in OpenAPI 3.1 and 3.2 sources is no longer lost.
@@ -34,8 +40,9 @@ All notable changes to **Koalesce** will be documented in this file.
 - **Links**: `$response.body#` is no longer changed to `$response.body#/`.
 - **Lists separated by tabs**: A Swagger 2.0 source with `collectionFormat: tsv` is no longer skipped. OpenAPI 3.x has no equivalent, so the format is kept as `x-collectionFormat` and a warning is logged.
 - **Long texts in YAML**: A source with a text longer than 65,536 characters is no longer skipped.
+- **End of YAML files**: A text block at the end of a file without a final line break no longer receives a null character.
 - **Load errors**: The error shows why a source could not be read, instead of only "No paths found".
-- **New warnings**: A warning is logged for a `$ref` to another file, and for paths that differ only in the name of a parameter.
+- **Shared paths**: A path that references `components/pathItems` is now written in full in OpenAPI 3.0 and Swagger 2.0. Previously, the reference pointed to nothing.
 - **YAML output**: Texts and field names such as `Null`, `no` and `16_9` are now written with quotes, so they are not read as another type.
 - **XML names**: `attribute: false` and `wrapped: false` no longer remove the element name in OpenAPI 3.2 output.
 - **Document version**: `info.version` is now always written. Previously, it was missing when `MergedEndpoint` was not set.

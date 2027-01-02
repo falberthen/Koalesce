@@ -16,13 +16,19 @@ internal static class NestedReferences
 	/// Replaces every reference to a part of a path or of a component. Parts of schemas are kept.
 	/// </summary>
 	/// <returns>True when at least one reference was replaced.</returns>
-	public static bool Replace(JsonNode specification)
+	public static bool Replace(JsonNode specification) => Replace(specification, specification, IsNested);
+
+	/// <summary>
+	/// Replaces the references inside a node whose address meets a condition.
+	/// </summary>
+	/// <returns>True when at least one reference was replaced.</returns>
+	public static bool Replace(JsonNode node, JsonNode specification, Func<string, bool> condition)
 	{
 		bool hasReplaced = false;
 
 		for (int i = 0; i < MaxNestedReferences; i++)
 		{
-			var references = FindReferences(specification);
+			var references = FindReferences(node, condition);
 			foreach (var reference in references)
 				hasReplaced |= ReplaceWithCopy(reference, specification);
 		}
@@ -30,14 +36,14 @@ internal static class NestedReferences
 		return hasReplaced;
 	}
 
-	private static List<JsonObject> FindReferences(JsonNode specification)
+	private static List<JsonObject> FindReferences(JsonNode node, Func<string, bool> condition)
 	{
 		var references = new List<JsonObject>();
 
-		SpecificationWalker.Visit(specification, (obj, _) =>
+		SpecificationWalker.Visit(node, (obj, _) =>
 		{
-			bool isNestedReference = GetReference(obj) is { } address && IsNested(address);
-			if (isNestedReference)
+			bool mustReplace = obj.GetText(OpenApiConstants.DollarRef) is { } address && condition(address);
+			if (mustReplace)
 				references.Add(obj);
 		});
 
@@ -57,9 +63,18 @@ internal static class NestedReferences
 
 	private static bool ReplaceWithCopy(JsonObject reference, JsonNode specification)
 	{
-		if (FindNode(specification, GetReference(reference)!)?.DeepClone() is not JsonObject copy)
+		if (FindNode(specification, reference.GetText(OpenApiConstants.DollarRef)!)?.DeepClone() is not JsonObject copy)
 			return false;
 
+		ReplaceWithCopy(reference, copy);
+		return true;
+	}
+
+	/// <summary>
+	/// Moves the fields of a copy to the reference. The fields next to the reference take precedence.
+	/// </summary>
+	public static void ReplaceWithCopy(JsonObject reference, JsonObject copy)
+	{
 		reference.Remove(OpenApiConstants.DollarRef);
 
 		foreach (var (key, value) in copy.ToList())
@@ -67,23 +82,18 @@ internal static class NestedReferences
 			copy.Remove(key);
 			reference.TryAdd(key, value);
 		}
-
-		return true;
 	}
-
-	private static string? GetReference(JsonObject obj) =>
-		obj[OpenApiConstants.DollarRef] is JsonValue value && value.TryGetValue(out string? reference) ? reference : null;
 
 	/// <summary>
 	/// Returns the node at an address such as "#/paths/~1orders/get", or null when it does not exist.
 	/// </summary>
-	private static JsonNode? FindNode(JsonNode specification, string address)
+	public static JsonNode? FindNode(JsonNode specification, string address)
 	{
 		JsonNode? node = specification;
 
 		foreach (string segment in address.Split('/').Skip(1))
 		{
-			string key = Uri.UnescapeDataString(segment).Replace("~1", "/").Replace("~0", "~");
+			string key = segment.FromPointerSegment();
 
 			node = node switch
 			{

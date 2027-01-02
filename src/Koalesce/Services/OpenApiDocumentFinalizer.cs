@@ -22,8 +22,7 @@ internal class OpenApiDocumentFinalizer(IOptions<KoalesceOptions> options, ILogg
 	/// </summary>
 	private static void RemoveOrphanedTags(OpenApiDocument document)
 	{
-		var referenced = document.Paths.Values
-			.SelectMany(path => path.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
+		var referenced = document.GetOperations()
 			.SelectMany(operation => operation.Tags ?? Enumerable.Empty<OpenApiTagReference>())
 			.Select(tag => tag.Name)
 			.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -32,7 +31,7 @@ internal class OpenApiDocumentFinalizer(IOptions<KoalesceOptions> options, ILogg
 	}
 
 	/// <summary>
-	/// Collects the components reachable from the paths of the document.
+	/// Collects the components reachable from the paths and webhooks of the document.
 	/// </summary>
 	private async Task<HashSet<ComponentKey>> CollectReferencedComponentsAsync(OpenApiDocument document)
 	{

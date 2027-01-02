@@ -31,7 +31,7 @@ internal static class SpecificationWalker
 		if (node is JsonArray array)
 		{
 			foreach (var item in array)
-				Visit(item, visit, null, isNameMap: false);
+				Visit(item, visit, section, isNameMap: false);
 			return;
 		}
 
