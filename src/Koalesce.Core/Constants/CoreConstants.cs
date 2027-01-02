@@ -3,7 +3,7 @@
 /// <summary>
 /// Defaults and validation messages of the core options.
 /// </summary>
-public static class CoreConstants
+internal static class CoreConstants
 {
 	public const string KoalesceClient = "KoalesceClient";
 	public const int DefaultHttpTimeoutSeconds = 15;

@@ -75,7 +75,7 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 
 		// Assert
 		Assert.NotNull(options);
-		Assert.Equal(KoalesceConstants.DefaultTitle, options.Info.Title); // Default title should be set
+		Assert.Equal("My Koalesced API", options.Info.Title); // Default title should be set
 	}
 
 	[Fact]
@@ -108,7 +108,7 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 			var options = provider.GetRequiredService<IOptions<Options.KoalesceOptions>>().Value;
 		});
 
-		Assert.Contains(KoalesceConstants.ApiGatewayBaseUrlValidationError, exception.Message);
+		Assert.Contains("ApiGatewayBaseUrl must be a valid absolute URL", exception.Message);
 	}
 
 	[Fact]

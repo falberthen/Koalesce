@@ -3,7 +3,7 @@
 /// <summary>
 /// Defaults, supported versions and messages of the OpenAPI merge.
 /// </summary>
-public static class KoalesceConstants
+internal static class KoalesceConstants
 {
 	#region OpenApiOptions Validation Messages
 	public const string ApiGatewayBaseUrlValidationError =
