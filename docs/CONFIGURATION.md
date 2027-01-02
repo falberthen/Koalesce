@@ -34,9 +34,8 @@ Each source must have **either** `Url` **or** `FilePath`:
 | `PrefixTagsWith` | `string` | No | Prefix all tags from this source *(e.g., `"Payments"` → `"Payments - Users"`)* |
 
 - A relative server URL, such as `/api`, is completed with the `Url` of its source. A source read from `FilePath` has no address, so the URL stays relative. Use `ApiGatewayBaseUrl` to replace it.
-- `externalDocs` and the extensions (`x-...`) at the root of a document are only kept when there is a single source, because they would also describe the other APIs.
+- `externalDocs` and the extensions (`x-...`) at the root of a document or of its `components` are only kept when there is a single source, because they would also describe the other APIs.
 - A `$ref` to another file is read only when the file is at the same address as the `Url`, or in the folder of the `FilePath`. Others are kept as they are, and a warning is logged.
-- In a Swagger 2.0 source, a body declared for a whole path is not read, and a shared response uses the `produces` of the document. Declare them in the operation.
 
 #### Wildcards in `ExcludePaths`
 
@@ -55,7 +54,7 @@ Each source must have **either** `Url` **or** `FilePath`:
 |------------------|----------|----------|-------------|
 | `Info` | [OpenApiInfo](https://learn.microsoft.com/en-us/dotnet/api/microsoft.openapi.openapiinfo) | `object` | Open API Info Object, it provides the metadata about the Open API 
 | `OpenApiVersion` | `string` | `"3.1.0"` | Target version *(2.0, 3.0.x, 3.1.x, 3.2.x)*. The last number is optional, as in `"3.1"` |
-| `AllowMajorVersionDowngrade` | `boolean` | `false` | If `true`, a source with a newer major version than `OpenApiVersion` is converted, and the losses are reported. Otherwise, it stops the merge. See [major versions](#major-versions) |
+| `AllowMajorVersionDowngrade` | `boolean` | `false` | If `true`, a source with a newer major version than `OpenApiVersion` is converted, and the losses are reported. Otherwise, it stops the merge. See [version conversions](VERSION-CONVERSIONS.md) |
 | `ApiGatewayBaseUrl` |  `string` | `null` | Gateway URL *(⚠️ rewrites server URLs in spec)* |
 | `PathConflictStrategy` |  `string`  | `"KeepFirst"` | What to do when two sources define the same path and method. `"KeepFirst"` keeps the operation of the first source, and `"Fail"` stops the merge |
 | `SchemaConflictPattern` |  `string`  | `"{Prefix}{SchemaName}"` | Name given to a schema, or other component, when sources define different ones with the same name |
@@ -63,34 +62,6 @@ Each source must have **either** `Url` **or** `FilePath`:
 | `HttpTimeoutSeconds` |  `int`  | `15` | Timeout for fetching remote specs |
 
 > 💡 A setting that does not exist, such as a misspelled name, stops the application at startup with a message that shows it.
-
-#### Major Versions
-
-| Source | `OpenApiVersion` | Result |
-|--------|------------------|--------|
-| 2.0 | 2.0 or 3.x | Merged |
-| 3.x | 3.x | Merged |
-| 3.x | 2.0 | Stops the merge, unless `AllowMajorVersionDowngrade` is `true` |
-
-This rule is about the version of the sources. It does not depend on `FailOnSourceLoadError`, which is about sources that cannot be loaded.
-
-Swagger 2.0 has no equivalent for some features. When the output is 2.0, the log, the merge report (`conversionLosses`) and the CLI output show which of these each source uses:
-
-| Feature | In the Swagger 2.0 document |
-|---------|-----------------------------|
-| `oneOf` and `anyOf` | Only the first option is written |
-| `not`, `callbacks` and `links` | Removed |
-| `webhooks` | Written as `x-webhooks` |
-| Schemas with several types | Written without a type |
-| Parameters in cookies | Removed |
-| Parameters with objects | Written as text |
-| Different content for each format | Only one of them is described. A body that accepts JSON and a form keeps the JSON, unless the form has a file |
-| OpenID Connect and mutual TLS | Written without details |
-| Several OAuth flows | Only one is written |
-| Server variables | Replaced with their default values |
-| Servers with another address | Only the first address is written. Use `ApiGatewayBaseUrl` when the sources have different hosts |
-
-Less common features are also simplified, such as `if` and `writeOnly`. See the [complete list](https://learn.microsoft.com/en-us/openapi/openapi.net/earlier-version-serialization) of the library that writes the document, which also covers 3.0.
 
 #### Merge Report *(Middleware Only)*
 
