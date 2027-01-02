@@ -42,8 +42,7 @@ internal static class DiscriminatorMappings
 	/// </summary>
 	private static void AddMapping(JsonObject discriminator, string name)
 	{
-		if (discriminator[OpenApiConstants.Mapping] is not JsonObject mapping)
-			discriminator[OpenApiConstants.Mapping] = mapping = [];
+		var mapping = discriminator.GetOrAddObject(OpenApiConstants.Mapping);
 
 		string reference = ComponentReferences.SchemaPrefix + name;
 		if (!mapping.ContainsKey(name) && !mapping.Any(entry => ((string?)entry.Value)?.EndsWith(reference) == true))

@@ -51,9 +51,42 @@ internal static class SpecificationWalker
 	}
 
 	/// <summary>
+	/// Calls <paramref name="visit"/> for every object inside the extensions of an OpenAPI object.
+	/// </summary>
+	public static void VisitExtensions(JsonObject obj, Action<JsonObject> visit)
+	{
+		foreach (var (key, value) in obj.ToList())
+		{
+			if (key.StartsWith(OpenApiConstants.ExtensionFieldNamePrefix))
+				VisitAll(value, visit);
+		}
+	}
+
+	private static void VisitAll(JsonNode? node, Action<JsonObject> visit)
+	{
+		if (node is JsonArray array)
+		{
+			foreach (var item in array)
+				VisitAll(item, visit);
+		}
+		else if (node is JsonObject obj)
+		{
+			visit(obj);
+
+			foreach (var (_, value) in obj.ToList())
+				VisitAll(value, visit);
+		}
+	}
+
+	/// <summary>
 	/// Indicates whether the keys of a field are user-defined names.
 	/// </summary>
 	public static bool IsNameMap(string key) => NameMaps.Contains(key);
+
+	/// <summary>
+	/// Indicates whether an extension field holds user data, such as an example.
+	/// </summary>
+	public static bool IsUserData(string key) => Literals.Contains(key);
 
 	/// <summary>
 	/// Indicates whether a value is user data, which cannot contain OpenAPI objects.
