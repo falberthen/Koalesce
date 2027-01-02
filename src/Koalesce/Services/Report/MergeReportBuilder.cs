@@ -14,16 +14,17 @@ internal class MergeReportBuilder
 	private int _totalPathsMerged;
 
 	/// <summary>
-	/// Records the load status of a source.
+	/// Records the load status of a source and what the output version cannot describe.
 	/// </summary>
-	public void AddSource(SourceLoadResult result) =>
+	public void AddSource(SourceLoadResult result, List<string> conversionLosses) =>
 		_sources.Add(new MergeReportSource
 		{
 			Path = result.DisplayPath,
 			VirtualPrefix = result.DisplayVirtualPrefix,
 			PrefixTagsWith = result.DisplayPrefixTagsWith,
 			IsLoaded = result.IsLoaded,
-			ErrorMessage = result.ErrorMessage
+			ErrorMessage = result.ErrorMessage,
+			ConversionLosses = NullIfEmpty(conversionLosses)
 		});
 
 	/// <summary>

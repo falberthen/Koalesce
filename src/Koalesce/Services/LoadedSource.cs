@@ -3,10 +3,15 @@ namespace Koalesce.Services;
 /// <summary>
 /// An API source together with its loaded specification.
 /// </summary>
-internal sealed class LoadedSource(ApiSource options, JsonObject specification)
+internal sealed class LoadedSource(ApiSource options, JsonObject specification, string openApiVersion)
 {
 	public ApiSource Options { get; } = options;
 	public JsonObject Specification { get; } = specification;
+
+	/// <summary>
+	/// The OpenAPI version that the source was written in.
+	/// </summary>
+	public string OpenApiVersion { get; } = openApiVersion;
 
 	public string ApiName { get; } = (string?)specification[OpenApiConstants.Info]?[OpenApiConstants.Title] ?? KoalesceConstants.UnknownApi;
 	public string ApiVersion { get; } = (string?)specification[OpenApiConstants.Info]?[OpenApiConstants.Version] ?? KoalesceConstants.DefaultVersion;
@@ -17,10 +22,21 @@ internal sealed class LoadedSource(ApiSource options, JsonObject specification)
 	public bool HasVirtualPrefix => !string.IsNullOrWhiteSpace(Options.VirtualPrefix);
 
 	/// <summary>
+	/// Server of a source that declares none, which is its host or the one of the merged document.
+	/// </summary>
+	public string DefaultServerUrl =>
+		string.IsNullOrWhiteSpace(Options.Url) ? "/" : new Uri(Options.Url).GetLeftPart(UriPartial.Authority);
+
+	/// <summary>
+	/// Base path that was moved from the servers to the paths of the source.
+	/// </summary>
+	public string MovedBasePath { get; set; } = "";
+
+	/// <summary>
 	/// Returns a path as written in the merged document.
 	/// </summary>
 	public string GetMergedPath(string path) =>
-		HasVirtualPrefix ? $"/{Options.VirtualPrefix!.Trim('/')}{path}" : path;
+		MovedBasePath + (HasVirtualPrefix ? $"/{Options.VirtualPrefix!.Trim('/')}{path}" : path);
 
 	/// <summary>
 	/// Prefix used to rename conflicting components of this source.

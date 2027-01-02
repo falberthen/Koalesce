@@ -41,6 +41,11 @@ public record MergeReportSource
 	public string? PrefixTagsWith { get; init; }
 	public bool IsLoaded { get; init; }
 	public string? ErrorMessage { get; init; }
+
+	/// <summary>
+	/// Features of the source that were changed or lost, because the output version cannot describe them.
+	/// </summary>
+	public List<string>? ConversionLosses { get; init; }
 }
 
 /// <summary>

@@ -11,6 +11,12 @@ public class KoalesceOptions : CoreOptions
 	public string OpenApiVersion { get; set; } = KoalesceConstants.DefaultOpenApiVersion;
 
 	/// <summary>
+	/// If true, sources with a newer major version than <see cref="OpenApiVersion"/> are converted, and the report lists what was lost.
+	/// If false (default), they stop the merge.
+	/// </summary>
+	public bool AllowMajorVersionDowngrade { get; set; }
+
+	/// <summary>
 	/// Additional metadata for the merged OpenAPI document's info section.
 	/// </summary>
 	public OpenApiInfo Info { get; set; } = new() { Title = KoalesceConstants.DefaultTitle };

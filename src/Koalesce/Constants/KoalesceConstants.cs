@@ -11,6 +11,7 @@ internal static class KoalesceConstants
 	#endregion
 
 	#region OpenApiDocumentMerger
+	public const string OpenApi2Version = "2.0";
 	public const string DefaultOpenApiVersion = "3.1.0";
 	public const string DefaultTitle = "My Koalesced API";
 	public const string DefaultVersion = "v1";
@@ -28,7 +29,7 @@ internal static class KoalesceConstants
 	/// </summary>
 	public static readonly HashSet<string> SupportedOpenApiVersions =
 	[
-		"2.0",
+		OpenApi2Version,
 		"3.0.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4",
 		"3.1.0", "3.1.1", "3.1.2",
 		"3.2.0"

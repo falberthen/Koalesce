@@ -10,10 +10,8 @@ internal partial class OpenApiDefinitionLoader
 	/// </summary>
 	public const string FilesClient = $"{CoreConstants.KoalesceClient}.Files";
 
-	private const string SwaggerVersion = "2.0";
-
-	// The library shares the OAuth flow of Swagger 2.0 documents between all the threads that read them.
-	private static readonly SemaphoreSlim _swaggerLock = new(1, 1);
+	// The library shares the OAuth flow of OpenAPI 2.0 documents between all the threads that read them.
+	private static readonly SemaphoreSlim _openApi2Lock = new(1, 1);
 
 	// A text can be as long as the whole document, which has its own limit.
 	private static readonly OpenApiYamlReaderSettings _yamlSettings = new()
@@ -59,21 +57,21 @@ internal partial class OpenApiDefinitionLoader
 			var address = new Uri(isFile ? Path.GetFullPath(location, AppContext.BaseDirectory) : location);
 			string content = await ReadTextAsync(address, CoreConstants.KoalesceClient);
 			string version = GetVersion(content);
-			bool isSwagger = version == SwaggerVersion;
+			bool isOpenApi2 = version == KoalesceConstants.OpenApi2Version;
 
 			var adjusted = await ReadSpecificationAsync(content, location, address, version);
-			var document = await ParseAsync(adjusted, location, isSwagger);
+			var document = await ParseAsync(adjusted, location, isOpenApi2);
 			SchemaPreservation.KeepUnrecognizedKeywords(document);
 			string normalized = await OpenApiDocumentSerializer.SerializeAsJsonAsync(document, OpenApiSpecVersion.OpenApi3_2);
 			var specification = JsonNode.Parse(normalized)!.AsObject();
-			if (isSwagger)
-				SwaggerInput.Restore(specification);
+			if (isOpenApi2)
+				OpenApi2Input.Restore(specification);
 			SchemaPreservation.RestoreDefinitions(specification);
 
 			if (!isFile)
 				ResolveServerUrls(specification, address);
 
-			return (new LoadedSource(source, specification), null);
+			return (new LoadedSource(source, specification, version), null);
 		}
 		catch (Exception ex) when (_failOnLoadError)
 		{
@@ -149,8 +147,8 @@ internal partial class OpenApiDefinitionLoader
 		SchemaPreservation.Preserve(specification, isVersion31OrLater);
 		BooleanSchemas.Replace(specification);
 		NestedReferences.Replace(specification);
-		if (version == SwaggerVersion)
-			SwaggerInput.Prepare(specification, address);
+		if (version == KoalesceConstants.OpenApi2Version)
+			OpenApi2Input.Prepare(specification, address);
 
 		return specification;
 	}
@@ -158,11 +156,11 @@ internal partial class OpenApiDefinitionLoader
 	/// <summary>
 	/// Converts a specification to a document of the library.
 	/// </summary>
-	private async Task<OpenApiDocument> ParseAsync(JsonObject specification, string location, bool isSwagger)
+	private async Task<OpenApiDocument> ParseAsync(JsonObject specification, string location, bool isOpenApi2)
 	{
-		// The library cannot read two Swagger 2.0 sources at the same time.
-		if (isSwagger)
-			await _swaggerLock.WaitAsync();
+		// The library cannot read two OpenAPI 2.0 sources at the same time.
+		if (isOpenApi2)
+			await _openApi2Lock.WaitAsync();
 
 		try
 		{
@@ -179,8 +177,8 @@ internal partial class OpenApiDefinitionLoader
 		}
 		finally
 		{
-			if (isSwagger)
-				_swaggerLock.Release();
+			if (isOpenApi2)
+				_openApi2Lock.Release();
 		}
 	}
 

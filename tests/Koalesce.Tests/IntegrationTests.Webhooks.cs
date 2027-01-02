@@ -38,7 +38,14 @@ public partial class IntegrationTests
 	public async Task Koalesce_WhenOutputHasNoWebhooks_ShouldWriteThemAsAnExtension(string version)
 	{
 		// Arrange & Act
-		var document = await MergeRemoteSourceAsync(CreateWebhookSpecification("Orders", "string"), version);
+		var document = await MergeRemoteSourcesAsync(
+			new RemoteSourceHandler(CreateWebhookSpecification("Orders", "string")),
+			options =>
+			{
+				options.OpenApiVersion = version;
+				options.AllowMajorVersionDowngrade = true;
+			},
+			new ApiSource { Url = _ordersUrl });
 
 		// Assert
 		Assert.Null(document["webhooks"]);
