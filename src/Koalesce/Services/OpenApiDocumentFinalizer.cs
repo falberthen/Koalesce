@@ -27,7 +27,17 @@ internal class OpenApiDocumentFinalizer(IOptions<KoalesceOptions> options, ILogg
 			.Select(tag => tag.Name)
 			.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+		foreach (var tag in document.Tags!.Where(tag => referenced.Contains(tag.Name)).ToList())
+			AddParents(tag);
+
 		document.Tags = document.Tags!.Where(tag => referenced.Contains(tag.Name)).ToHashSet();
+
+		void AddParents(OpenApiTag tag)
+		{
+			var parent = document.Tags!.FirstOrDefault(other => other.Name is not null && other.Name == tag.Parent?.Name);
+			if (parent is not null && referenced.Add(parent.Name))
+				AddParents(parent);
+		}
 	}
 
 	/// <summary>
@@ -36,31 +46,15 @@ internal class OpenApiDocumentFinalizer(IOptions<KoalesceOptions> options, ILogg
 	private async Task<HashSet<ComponentKey>> CollectReferencedComponentsAsync(OpenApiDocument document)
 	{
 		string json = await OpenApiDocumentSerializer.SerializeAsJsonAsync(document, OpenApiSpecVersion.OpenApi3_2);
-		var specification = JsonNode.Parse(json)!.AsObject();
+		var specification = json.ParseDeepJson().AsObject();
 
+		var referenced = ComponentReferences.FindReachable(specification);
 		var components = specification[OpenApiConstants.Components];
-		specification.Remove(OpenApiConstants.Components);
 
-		var referenced = new HashSet<ComponentKey>();
-		var pending = new Queue<ComponentKey>();
-		ComponentReferences.Visit(specification, Collect);
-
-		while (pending.TryDequeue(out var key))
-		{
-			if (components?[key.Kind]?[key.Name] is { } component)
-				ComponentReferences.Visit(component, Collect);
-			else
-				logger.LogWarning("The merged document references '{Name}' in {Kind}, which no source defines.", key.Name, key.Kind);
-		}
+		foreach (var key in referenced.Where(key => components?[key.Kind]?[key.Name] is null))
+			logger.LogWarning("The merged document references '{Name}' in {Kind}, which no source defines.", key.Name, key.Kind);
 
 		return referenced;
-
-		string Collect(ComponentKey key)
-		{
-			if (referenced.Add(key))
-				pending.Enqueue(key);
-			return key.Name;
-		}
 	}
 
 	/// <summary>
