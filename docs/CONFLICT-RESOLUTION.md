@@ -6,7 +6,7 @@ When merging multiple OpenAPI specs, conflicts are inevitable. Koalesce handles 
 
 ## 🟰 Identical Paths
 
-When two services define the same path and method (e.g., `GET /api/health`), there's no perfect solution. Different methods of the same path are not a conflict, and all of them are kept. Koalesce gives you three strategies — each with clear trade-offs:
+When two services define the same path and method (e.g., `GET /api/health`), there's no perfect solution. Different methods of the same path are not a conflict, and all of them are kept. Paths that differ only in the names of their parameters, such as `/users/{id}` and `/users/{userId}`, are the same path, with the names of the first source. Koalesce gives you three strategies — each with clear trade-offs:
 
 ### Strategy 1️⃣: VirtualPrefix (Preserve All Paths) ⭐ Recommended
 ```json
@@ -152,6 +152,8 @@ An `operationId` must be unique in the merged document.
 | Source has no `VirtualPrefix` | Kept, unless an earlier source already uses it. Then it uses **Sanitized API Title** as prefix. |
 
 > 💡 **Note:** `links` are updated to match the new ids and paths.
+
+A `webhook` whose name another source already uses also receives the prefix. A `VirtualPrefix` does not change the names of webhooks.
 
 ---
 
