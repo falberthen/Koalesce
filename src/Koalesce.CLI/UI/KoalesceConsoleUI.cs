@@ -14,15 +14,21 @@ public static class KoalesceConsoleUI
 	/// <summary>
 	/// Prints the Koalesce banner.
 	/// </summary>
-	public static void PrintBanner() =>
-		_output.Write(new Panel(
-			Align.Center(new Markup("[bold]🐨 Koalesce CLI[/]\nMerging APIs with eucalyptus-fueled power!").Centered()))
+	public static void PrintBanner()
+	{
+		var text = new Markup("[bold]🐨 Koalesce CLI[/]\nMerging APIs with eucalyptus-fueled power!").Centered();
+
+		// Align.Center fills the whole width of the console.
+		bool hasFixedWidth = _blockWidth is not null;
+
+		_output.Write(new Panel(hasFixedWidth ? Align.Center(text) : text)
 		{
 			Border = BoxBorder.Rounded,
 			BorderStyle = new Style(Color.Teal),
 			Padding = new Padding(2, 0),
 			Width = _blockWidth
 		});
+	}
 
 	/// <summary>
 	/// Shows a spinner while the work runs.
@@ -75,6 +81,24 @@ public static class KoalesceConsoleUI
 
 		_output.Write(table);
 		_output.WriteLine();
+	}
+
+	/// <summary>
+	/// Prints a warning for each source that lost features in the conversion to OpenAPI 2.0.
+	/// </summary>
+	public static void PrintConversionLosses(IReadOnlyList<MergeReportSource> sources)
+	{
+		var sourcesWithLosses = sources.Where(source => source.ConversionLosses is not null).ToList();
+		if (sourcesWithLosses.Count == 0)
+			return;
+
+		foreach (var source in sourcesWithLosses)
+		{
+			string losses = string.Join(", ", source.ConversionLosses!);
+			_error.MarkupLineInterpolated($"[yellow]Warning: {source.Path} changed or lost in OpenAPI 2.0:[/] {losses}");
+		}
+
+		_error.WriteLine();
 	}
 
 	/// <summary>

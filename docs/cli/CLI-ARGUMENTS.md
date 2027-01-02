@@ -20,7 +20,7 @@ Full arguments reference for **Koalesce CLI**.
 | Code | Meaning                                                             |
 | ---- | ------------------------------------------------------------------- |
 | `0`  | Merge completed. Sources that were not loaded are listed.           |
-| `1`  | Invalid arguments or configuration.                                 |
-| `2`  | No source could be loaded, or one failed with `FailOnServiceLoadError`. |
+| `1`  | Invalid arguments or configuration, or a 3.x source in a merge to 2.0 without `AllowMajorVersionDowngrade`. |
+| `2`  | No source could be loaded, or one failed with `FailOnSourceLoadError`. |
 | `3`  | A file could not be written.                                        |
 | `99` | Unexpected error.                                                   |

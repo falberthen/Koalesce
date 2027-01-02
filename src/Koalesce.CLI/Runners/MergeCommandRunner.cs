@@ -44,6 +44,7 @@ public class MergeCommandRunner(bool verbose, bool insecure)
 			var report = WithRelativePaths(result.Report!, configDirectory);
 			KoalesceConsoleUI.PrintSources(report.Sources);
 			KoalesceConsoleUI.PrintSummary(report);
+			KoalesceConsoleUI.PrintConversionLosses(report.Sources);
 
 			await OutputWriter.WriteAsync(outputPath, result.SerializedDocument);
 			KoalesceConsoleUI.PrintSuccess("Koalesced specification", outputPath);

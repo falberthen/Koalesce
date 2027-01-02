@@ -50,7 +50,7 @@ dotnet tool install --global Koalesce.CLI --prerelease
 // your .json file
 {
   "Koalesce": {
-    "OpenApiVersion": "3.0.1",
+    "OpenApiVersion": "3.1.0",
     "Info": {
       "Title": "My 🐨Koalesced API",
       "Description": "Unified API aggregating multiple services"
@@ -71,6 +71,8 @@ dotnet tool install --global Koalesce.CLI --prerelease
   }
 }
 ```
+
+> 💡 When you use a gateway, `VirtualPrefix` must match the route prefix that it forwards to each service.
 
 #### Single API *(sanitize, filter, convert)*
 ```json
@@ -100,6 +102,12 @@ dotnet tool install --global Koalesce.CLI --prerelease
 
 ![Koalesce CLI Screenshot](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_CLI_Sample.png)
 💡 The CLI processes OpenAPI specifications directly into a file on disk without requiring a host application.
+
+#### Converting to an older major version
+
+A source with a newer major version than `OpenApiVersion`, such as 3.x to 2.0, stops the merge by default. Set `AllowMajorVersionDowngrade` to `true` to convert it, and the CLI shows what each source changed or lost:
+
+![Koalesce CLI Conversion Losses](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_CLI_Losses.png)
 
 ---
 
@@ -137,10 +145,11 @@ Available as a formatted `HTML` page, or `JSON` based on the file path and exten
 - Exclude endpoints with wildcard patterns (`ExcludePaths`).
 - Prefix tags for better grouping (`PrefixTagsWith`).
 - Convert between OpenAPI versions and output formats.
+- Orphaned schemas are automatically cleaned up.
 
 **3. Merge** *(when 2+ sources are provided)*
 - Path conflicts are handled by your choice: *VirtualPrefix*, *First Wins*, or *Fail-Fast*. 
-- Schema name collisions are auto-renamed based on configuration (e.g., `Inventory.Product` → `InventoryProduct`).
+- Schemas with the same name are kept once when identical, and auto-renamed when different (e.g., `Inventory.Product` → `InventoryProduct`).
 
 **4. Output**  
 - A single, clean OpenAPI spec (JSON or YAML), targeting any version, ready for Swagger UI, Scalar, Kiota, or NSwag.
@@ -163,7 +172,7 @@ Available as a formatted `HTML` page, or `JSON` based on the file path and exten
 
 - **Issues**: Report bugs or request features via [GitHub Issues](https://github.com/falberthen/Koalesce/issues).
 - **Contributing**: Contributions are welcome! Please read [CONTRIBUTING.md](https://github.com/falberthen/Koalesce/tree/master/docs/CONTRIBUTING.md) before submitting PRs.
-- **Sample Projects**: Check out [Koalesce.Samples](https://github.com/falberthen/Koalesce/tree/master/samples) for a complete implementation.
+- **Sample Projects**: Check out [Koalesce.Samples](https://github.com/falberthen/Koalesce/tree/master/samples) for complete gateways with **Ocelot** and **YARP**.
 
 ---
 

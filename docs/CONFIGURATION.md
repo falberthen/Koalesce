@@ -74,7 +74,7 @@ Each source must have **either** `Url` **or** `FilePath`:
 
 This rule is about the version of the sources. It does not depend on `FailOnSourceLoadError`, which is about sources that cannot be loaded.
 
-Swagger 2.0 has no equivalent for some features. When the output is 2.0, the log and the merge report (`conversionLosses`) show which of these each source uses:
+Swagger 2.0 has no equivalent for some features. When the output is 2.0, the log, the merge report (`conversionLosses`) and the CLI output show which of these each source uses:
 
 | Feature | In the Swagger 2.0 document |
 |---------|-----------------------------|
