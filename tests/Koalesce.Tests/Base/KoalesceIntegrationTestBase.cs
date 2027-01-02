@@ -18,6 +18,8 @@ public abstract class KoalesceIntegrationTestBase : IAsyncLifetime
 	protected WebApplication? _inventoryApi;
 	protected HttpClient _httpClient = null!;
 
+	private readonly List<WebApplication> _startedApis = [];
+
 	public async Task InitializeAsync()
 	{
 		// Start the downstream APIs (Customers, Products & Inventory)
@@ -25,16 +27,25 @@ public abstract class KoalesceIntegrationTestBase : IAsyncLifetime
 		_productsApi = RestAPIs.ProductsApi.Create();
 		_inventoryApi = RestAPIs.InventoryApi.Create();
 
-		await _customersApi.StartAsync();
-		await _productsApi.StartAsync();
-		await _inventoryApi.StartAsync();
+		await StartAsync(_customersApi);
+		await StartAsync(_productsApi);
+		await StartAsync(_inventoryApi);
 	}
 
 	public async Task DisposeAsync()
 	{
-		await _customersApi!.StopAsync();
-		await _productsApi!.StopAsync();
-		await _inventoryApi!.StopAsync();
+		// An application watches its settings files until it is disposed.
+		foreach (var api in _startedApis)
+			await api.DisposeAsync();
+	}
+
+	/// <summary>
+	/// Starts an application that is disposed at the end of the test.
+	/// </summary>
+	private async Task StartAsync(WebApplication api)
+	{
+		_startedApis.Add(api);
+		await api.StartAsync();
 	}
 
 	/// <summary>
@@ -53,7 +64,7 @@ public abstract class KoalesceIntegrationTestBase : IAsyncLifetime
 		var app = builder.Build();
 		app.UseKoalesce();
 
-		await app.StartAsync();
+		await StartAsync(app);
 		_httpClient = new HttpClient { BaseAddress = new Uri(GetUrl(app)) };
 		return app;
 	}
