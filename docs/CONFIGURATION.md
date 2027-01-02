@@ -36,6 +36,16 @@ Each source must have **either** `Url` **or** `FilePath`:
 - A relative server URL, such as `/api`, is completed with the `Url` of its source. A source read from `FilePath` has no address, so the URL stays relative. Use `ApiGatewayBaseUrl` to replace it.
 - `externalDocs` and the extensions (`x-...`) at the root of a document are only kept when there is a single source, because they would also describe the other APIs.
 - A `$ref` to another file is read only when the file is at the same address as the `Url`, or in the folder of the `FilePath`. Others are kept as they are, and a warning is logged.
+- In a Swagger 2.0 source, a body declared for a whole path is not read, and a shared response uses the `produces` of the document. Declare them in the operation.
+
+#### Wildcards in `ExcludePaths`
+
+| Pattern | Excludes |
+|---------|----------|
+| `/admin/*` | `/admin` and everything under it |
+| `/api/admin*` | Every path that starts with `/api/admin`, including `/api/administrators` |
+| `*/admin/*` | `/admin` at any level, and everything under it |
+| `/api/*/details` | `/api/users/details`, but not `/api/users/1/details` |
 
 ---
 
@@ -44,12 +54,43 @@ Each source must have **either** `Url` **or** `FilePath`:
 | Setting          | Type     | Default | Description |
 |------------------|----------|----------|-------------|
 | `Info` | [OpenApiInfo](https://learn.microsoft.com/en-us/dotnet/api/microsoft.openapi.openapiinfo) | `object` | Open API Info Object, it provides the metadata about the Open API 
-| `OpenApiVersion` | `string` | `"3.1.0"` | Target version *(2.0, 3.0.x, 3.1.x, 3.2.x)*  |
+| `OpenApiVersion` | `string` | `"3.1.0"` | Target version *(2.0, 3.0.x, 3.1.x, 3.2.x)*. The last number is optional, as in `"3.1"` |
+| `AllowMajorVersionDowngrade` | `boolean` | `false` | If `true`, a source with a newer major version than `OpenApiVersion` is converted, and the losses are reported. Otherwise, it stops the merge. See [major versions](#major-versions) |
 | `ApiGatewayBaseUrl` |  `string` | `null` | Gateway URL *(⚠️ rewrites server URLs in spec)* |
-| `SkipIdenticalPaths` |  `boolean`  | `true` | If `false`, throws when two sources define the same path and method |
-| `SchemaConflictPattern` |  `string`  | `"{Prefix}{SchemaName}"` | Schema rename pattern  |
-| `FailOnServiceLoadError` |  `boolean` | `false` | If `true`, the merge fails when any source cannot be loaded. It always fails when no source can be loaded |
+| `PathConflictStrategy` |  `string`  | `"KeepFirst"` | What to do when two sources define the same path and method. `"KeepFirst"` keeps the operation of the first source, and `"Fail"` stops the merge |
+| `SchemaConflictPattern` |  `string`  | `"{Prefix}{SchemaName}"` | Name given to a schema, or other component, when sources define different ones with the same name |
+| `FailOnSourceLoadError` |  `boolean` | `false` | If `true`, the merge fails when any source cannot be loaded. It always fails when no source can be loaded |
 | `HttpTimeoutSeconds` |  `int`  | `15` | Timeout for fetching remote specs |
+
+> 💡 A setting that does not exist, such as a misspelled name, stops the application at startup with a message that shows it.
+
+#### Major Versions
+
+| Source | `OpenApiVersion` | Result |
+|--------|------------------|--------|
+| 2.0 | 2.0 or 3.x | Merged |
+| 3.x | 3.x | Merged |
+| 3.x | 2.0 | Stops the merge, unless `AllowMajorVersionDowngrade` is `true` |
+
+This rule is about the version of the sources. It does not depend on `FailOnSourceLoadError`, which is about sources that cannot be loaded.
+
+Swagger 2.0 has no equivalent for some features. When the output is 2.0, the log and the merge report (`conversionLosses`) show which of these each source uses:
+
+| Feature | In the Swagger 2.0 document |
+|---------|-----------------------------|
+| `oneOf` and `anyOf` | Only the first option is written |
+| `not`, `callbacks` and `links` | Removed |
+| `webhooks` | Written as `x-webhooks` |
+| Schemas with several types | Written without a type |
+| Parameters in cookies | Removed |
+| Parameters with objects | Written as text |
+| Different content for each format | Only one of them is described. A body that accepts JSON and a form keeps the JSON, unless the form has a file |
+| OpenID Connect and mutual TLS | Written without details |
+| Several OAuth flows | Only one is written |
+| Server variables | Replaced with their default values |
+| Servers with another address | Only the first address is written. Use `ApiGatewayBaseUrl` when the sources have different hosts |
+
+Less common features are also simplified, such as `if` and `writeOnly`. See the [complete list](https://learn.microsoft.com/en-us/openapi/openapi.net/earlier-version-serialization) of the library that writes the document, which also covers 3.0.
 
 #### Merge Report *(Middleware Only)*
 
@@ -64,9 +105,9 @@ Each source must have **either** `Url` **or** `FilePath`:
 | Setting          | Type       | Default | Description |
 |------------------|------------|----------|-------------|
 | `DisableCache`   |  `boolean` |`false`| Recomputes spec on every request |
-| `AbsoluteExpirationSeconds`   | `int` | `86400` *(24h)* | Max cache duration |
-| `SlidingExpirationSeconds`    | `int` | `300` *(5min)* | Reset expiration on access |
-| `MinExpirationSeconds`        | `int` | `30` *(30sec)* | The minimum allowed expiration time for caching. Also used when a source could not be loaded, so the next merge tries it again soon |
+| `AbsoluteExpirationSeconds`   | `int` | `86400` *(24h)* | Maximum duration, even when the document is in use |
+| `SlidingExpirationSeconds`    | `int` | `300` *(5min)* | Duration without requests. Each request restarts it |
+| `SourceLoadErrorExpirationSeconds` | `int` | `30` *(30sec)* | Duration when a source could not be loaded, so the next merge tries it again soon |
 
 ---
 
@@ -96,7 +137,7 @@ Each source must have **either** `Url` **or** `FilePath`:
       { "FilePath": "./specs/external-api.json" }
     ],
     "MergedEndpoint": "/swagger/v1/apigateway.json",
-    "MergeReportEndpoint": "/koalesce/report",
+    "MergeReportEndpoint": "/koalesce/report.html",
     "ApiGatewayBaseUrl": "https://localhost:5000",
     "HttpTimeoutSeconds": 30,
     "SchemaConflictPattern": "{Prefix}_{SchemaName}",
@@ -114,8 +155,8 @@ Each source must have **either** `Url` **or** `FilePath`:
 {
   "Koalesce": {
     ...
-    "FailOnServiceLoadError": true,
-    "SkipIdenticalPaths": false
+    "FailOnSourceLoadError": true,
+    "PathConflictStrategy": "Fail"
   }
 }
 ```

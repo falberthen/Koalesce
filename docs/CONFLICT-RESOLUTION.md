@@ -76,7 +76,7 @@ Catalog API    →  GET /api/health → ⚠️ Skipped (warning logged)
     { "Url": "https://inventory-api/swagger.json" },
     { "Url": "https://catalog-api/swagger.json" }
   ],
-  "SkipIdenticalPaths": false
+  "PathConflictStrategy": "Fail"
 }
 ```
 
@@ -104,7 +104,7 @@ Catalog API    →  GET /api/health → ⚠️ Skipped (warning logged)
 
 When multiple APIs define schemas with the same name, Koalesce first checks whether the schemas are **structurally identical**, including every schema they reference. Identical schemas are **deduplicated** — only one copy is kept and all references from both sources point to it. This is particularly common with framework-generated types like ASP.NET Core's `ProblemDetails` and `ValidationProblemDetails`, which appear identically across every microservice.
 
-When schemas with the same name have **different content**, Koalesce automatically renames them using the (customizable) pattern `{Prefix}{SchemaName}`.
+When schemas with the same name have **different content**, Koalesce automatically renames them using the pattern `{Prefix}{SchemaName}`, which you can change with `SchemaConflictPattern`.
 
 **Conflict Behavior (when schemas are structurally different):**
 

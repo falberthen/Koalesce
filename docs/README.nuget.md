@@ -75,7 +75,8 @@ dotnet tool install --global Koalesce.CLI --prerelease
         "PrefixTagsWith": "Inventory"
       }
     ],    
-    "MergedEndpoint": "/swagger/v1/apigateway.yaml" // ignored when using CLI
+    "MergedEndpoint": "/swagger/v1/apigateway.yaml", // ignored when using CLI
+    "MergeReportEndpoint": "/koalesce/report.html" // optional detailed report
   }
 }
 ```
@@ -98,7 +99,8 @@ dotnet tool install --global Koalesce.CLI --prerelease
         "PrefixTagsWith": "v2"
       }
     ],
-    "MergedEndpoint": "/swagger/v1/public-api.yaml" // the processed spec endpoint
+    "MergedEndpoint": "/swagger/v1/public-api.yaml", // the processed spec endpoint
+    "MergeReportEndpoint": "/koalesce/report.html"
   }
 }
 ```
@@ -149,6 +151,7 @@ Available as a formatted `HTML` page, or `JSON` based on the file path and exten
 - Exclude endpoints with wildcard patterns (`ExcludePaths`).
 - Prefix tags for better grouping (`PrefixTagsWith`).
 - Convert between OpenAPI versions and output formats.
+- Orphaned schemas are automatically cleaned up.
 
 **3. Merge** *(when 2+ sources are provided)*
 - Path conflicts are handled by your choice: *VirtualPrefix*, *First Wins*, or *Fail-Fast*. 
