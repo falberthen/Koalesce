@@ -6,54 +6,51 @@ All notable changes to **Koalesce** will be documented in this file.
 
 ---
 
-## [1.0.0-beta.12] - Unreleased
+## [1.0.0-beta.12] - 2027-01-01
 
 ### Added
 
-- **Webhooks**: `webhooks` are now merged. OpenAPI 3.0 and Swagger 2.0 do not have them, so they are written as `x-webhooks`.
-- **Equivalent paths**: Paths that differ only in the names of their parameters, such as `/users/{id}` and `/users/{userId}`, are now merged when they are in different sources. They use the names of the first source.
+- **Webhooks**: `webhooks` are now merged. Versions without them receive `x-webhooks`.
+- **Equivalent paths**: Paths of different sources that differ only in parameter names, such as `/users/{id}` and `/users/{userId}`, are now merged.
 - **References to other files**: A `$ref` to another file is now read when the file is at the address or in the folder of its source.
+- **Losses in Swagger 2.0 output**: The log and the merge report now show the features of each source that Swagger 2.0 cannot describe.
 
 ### Fixed
 
-- **Nullable fields**: `nullable: true` in OpenAPI 3.1 and 3.2 sources is no longer lost.
-- **Servers**: All servers of a source are now kept, with their `variables`. Previously, only the first one was kept, without its variables.
-- **Paths shared by sources**: Operations with different methods in the same path are now all kept. Only the same path and method is a conflict. Previously, the whole path of the later source was skipped.
-- **Untagged operations**: They no longer receive every tag declared in their source.
-- **Empty values**: `default: {}`, `example: {}`, and examples of schemas that accept several types are now kept. Blank values in YAML examples, defaults and extensions remain `null`, instead of becoming empty text.
-- **Cache**: A document merged while a source was unavailable is now cached only for `MinExpirationSeconds`.
-- **Relative servers**: A relative server URL, such as `/api/v3`, is now completed with the address of its source. Previously, it pointed to the host of the merged document. Sources read from files keep the relative URL.
-- **Sources rejected by a numeric limit**: An OpenAPI 3.0 source with `exclusiveMinimum: 0` is now accepted. Previously, the whole source was skipped.
-- **Swagger 2.0 parameters**: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems`, `maxItems` and `uniqueItems` are no longer lost. Lists in the query keep their format. Previously, `ids=1,2` became `ids=1&ids=2`.
-- **Swagger 2.0 responses**: A response without a schema no longer receives content.
-- **Swagger 2.0 addresses**: A source without `host` now uses the host that serves it. Previously, the address could be `https:///api`. The `schemes` of an operation are also kept.
-- **Swagger 2.0 forms**: Form fields shared with `$ref` are all kept. Previously, only one of them remained.
-- **Missing sources**: Several Swagger 2.0 sources with OAuth could fail to load at random, because they were read at the same time.
-- **Swagger 2.0 response format**: A source without `produces` now returns JSON. Previously, its responses were described as files.
-- **Nested references**: A `$ref` to a part of `#/paths`, or to a part of a shared response, is now replaced with a copy. Previously, it pointed to an address that did not exist.
-- **Sources from files**: An operation of a file without `servers` no longer receives the servers of the other sources.
-- **Rejected sources**: A source is no longer discarded when it has a schema that is only `true` or `false`, or a text with a control character.
-- **Swagger 2.0 output**: Relative servers no longer stop the merge. File uploads and `uniqueItems` in parameters are kept.
-- **References in extensions**: A `$ref` inside an extension is updated when its component is renamed, and keeps the component in the document. In Swagger 2.0 sources, it now points to `components`.
-- **Similar paths with a `VirtualPrefix`**: `/orders` and `//orders` are no longer treated as the same path.
-- **Single source**: `externalDocs`, `jsonSchemaDialect` and the extensions at the root are now kept when there is only one source.
-- **Links**: `$response.body#` is no longer changed to `$response.body#/`.
-- **Lists separated by tabs**: A Swagger 2.0 source with `collectionFormat: tsv` is no longer skipped. OpenAPI 3.x has no equivalent, so the format is kept as `x-collectionFormat` and a warning is logged.
-- **Long texts in YAML**: A source with a text longer than 65,536 characters is no longer skipped.
-- **End of YAML files**: A text block at the end of a file without a final line break no longer receives a null character.
-- **Load errors**: The error shows why a source could not be read, instead of only "No paths found".
-- **Shared paths**: A path that references `components/pathItems` is now written in full in OpenAPI 3.0 and Swagger 2.0. Previously, the reference pointed to nothing.
-- **YAML output**: Texts and field names such as `Null`, `no` and `16_9` are now written with quotes, so they are not read as another type.
-- **XML names**: `attribute: false` and `wrapped: false` no longer remove the element name in OpenAPI 3.2 output.
-- **Document version**: `info.version` is now always written. Previously, it was missing when `MergedEndpoint` was not set.
-- **Unprotected operations**: A security requirement written without a list of scopes in YAML is no longer discarded. Previously, the operation looked public.
-- **`ExcludePaths`**: A wildcard next to text, such as `/api/admin*`, now matches every path that starts with it.
-- **`HttpTimeoutSeconds`**: The value is now used when it is set in code.
+- **Servers**: All servers of a source are now kept, with their `variables`. Relative URLs are completed with the address of the source.
+- **Paths shared by sources**: Only the same path and method is now a conflict. Previously, the whole path of the later source was skipped.
+- **Lost values**: `nullable` in OpenAPI 3.1, empty examples and defaults, and the root fields of a single source are now kept.
+- **Skipped sources**: Valid sources are no longer skipped because of `exclusiveMinimum: 0`, `true` or `false` schemas, long texts or control characters.
+- **Security**: A requirement written in YAML without scopes is no longer lost. Previously, the operation looked public.
+- **Swagger 2.0 sources**: Parameter limits, list formats, shared forms, `schemes` and responses without content are now kept. Several sources with OAuth no longer fail at random.
+- **Swagger 2.0 output**: Base paths, tokens, file uploads and bodies that also accept a form are now written correctly.
+- **References**: A `$ref` inside an extension, or to a part of a path or response, is no longer broken by the merge.
+- **Tags**: Untagged operations no longer receive every tag of their source.
+- **YAML output**: Texts such as `Null`, `no` and `16_9` are now written with quotes, so they are not read as another type.
+- **Settings**: `ExcludePaths` accepts a wildcard next to text, such as `/api/admin*`. `HttpTimeoutSeconds` is now used when it is set in code.
+- **Cache**: A document merged while a source was unavailable is now cached only for the new `Cache.SourceLoadErrorExpirationSeconds` *(30 seconds by default)*.
 
 ### Changed
 
-- **Merge report**: Each entry of `skippedPaths` now has a `method` field.
-- **Load failures**: The merge report and the logs now show a short reason, such as `File not found` or `Connection failed`.
+#### ⚠️ Breaking Changes
+
+If an old name is still in your configuration, the application stops at startup and the message shows what to use.
+
+| Before | Now |
+|--------|-----|
+| `SkipIdenticalPaths: true` | `PathConflictStrategy: "KeepFirst"` *(default)* |
+| `SkipIdenticalPaths: false` | `PathConflictStrategy: "Fail"` |
+| `FailOnServiceLoadError` | `FailOnSourceLoadError` |
+| `Cache.MinExpirationSeconds` | Removed. The other cache settings accept any value greater than zero |
+
+- **Major versions**: A source in OpenAPI 3.x now stops a merge to Swagger 2.0. Set `AllowMajorVersionDowngrade` to `true` to accept the losses.
+- **Startup validation**: A misspelled setting or a missing `MergedEndpoint` now stops the application at startup.
+- **Internal classes**: Constants and helper methods are no longer public.
+
+#### Other changes
+
+- **`OpenApiVersion`**: Short versions, such as `3.1`, are now accepted.
+- **Merge report**: Skipped paths show their `method`, and sources that fail to load show the reason.
 
 ---
 

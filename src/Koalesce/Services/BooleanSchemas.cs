@@ -5,80 +5,28 @@ namespace Koalesce.Services;
 /// </summary>
 internal static class BooleanSchemas
 {
-	private static readonly string[] SchemaMaps =
-	[
-		OpenApiConstants.Schemas, OpenApiConstants.Properties, OpenApiConstants.PatternProperties,
-		OpenApiConstants.DependentSchemas, OpenApiConstants.Defs
-	];
+	private static readonly string[] Maps =
+		[OpenApiConstants.Schemas, OpenApiConstants.Properties, OpenApiConstants.PatternProperties, OpenApiConstants.DependentSchemas, OpenApiConstants.Defs];
 
-	private static readonly string[] SchemaLists = [OpenApiConstants.AllOf, OpenApiConstants.AnyOf, OpenApiConstants.OneOf];
+	private static readonly string[] Lists = [OpenApiConstants.AllOf, OpenApiConstants.AnyOf, OpenApiConstants.OneOf];
 
-	private static readonly string[] SchemaFields = [OpenApiConstants.Schema, OpenApiConstants.Items, OpenApiConstants.Not];
+	private static readonly string[] Fields = [OpenApiConstants.Schema, OpenApiConstants.Items, OpenApiConstants.Not];
 
 	/// <summary>
 	/// Replaces every true or false schema with an object that has the same meaning.
 	/// </summary>
-	/// <returns>True when at least one schema was replaced.</returns>
-	public static bool Replace(JsonNode? specification)
+	public static void Replace(JsonObject specification) => SpecificationWalker.Visit(specification, (obj, _) =>
 	{
-		bool hasReplaced = false;
+		var schemas = Fields.Select(field => obj[field])
+			.Concat(Maps.SelectMany(map => (obj[map] as JsonObject ?? []).Select(schema => schema.Value)))
+			.Concat(Lists.SelectMany(list => obj[list] as JsonArray ?? []));
 
-		SpecificationWalker.Visit(specification, (obj, _) =>
+		foreach (var schema in schemas.ToList())
 		{
-			foreach (string field in SchemaFields)
-				hasReplaced |= ReplaceField(obj, field);
-
-			foreach (string map in SchemaMaps)
-			{
-				if (obj[map] is not JsonObject schemas)
-					continue;
-
-				foreach (string name in schemas.Select(schema => schema.Key).ToList())
-					hasReplaced |= ReplaceField(schemas, name);
-			}
-
-			foreach (string list in SchemaLists)
-			{
-				if (obj[list] is JsonArray schemas)
-					hasReplaced |= ReplaceItems(schemas);
-			}
-		});
-
-		return hasReplaced;
-	}
-
-	private static bool ReplaceField(JsonObject obj, string field)
-	{
-		if (CreateSchema(obj[field]) is not { } schema)
-			return false;
-
-		obj[field] = schema;
-		return true;
-	}
-
-	private static bool ReplaceItems(JsonArray schemas)
-	{
-		bool hasReplaced = false;
-
-		for (int i = 0; i < schemas.Count; i++)
-		{
-			if (CreateSchema(schemas[i]) is not { } schema)
-				continue;
-
-			schemas[i] = schema;
-			hasReplaced = true;
+			if (schema?.GetValueKind() == JsonValueKind.True)
+				schema.ReplaceWith(new JsonObject());
+			else if (schema?.GetValueKind() == JsonValueKind.False)
+				schema.ReplaceWith(new JsonObject { [OpenApiConstants.Not] = new JsonObject() });
 		}
-
-		return hasReplaced;
-	}
-
-	/// <summary>
-	/// Creates a schema that accepts everything for true, and nothing for false.
-	/// </summary>
-	private static JsonObject? CreateSchema(JsonNode? node) => node?.GetValueKind() switch
-	{
-		JsonValueKind.True => [],
-		JsonValueKind.False => new JsonObject { [OpenApiConstants.Not] = new JsonObject() },
-		_ => null
-	};
+	});
 }

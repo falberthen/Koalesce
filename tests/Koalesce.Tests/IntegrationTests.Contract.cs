@@ -330,6 +330,19 @@ public partial class IntegrationTests
 
 	#endregion
 
+	[Theory]
+	[InlineData("3.0")]
+	[InlineData("3.1")]
+	[InlineData("3.2")]
+	public async Task Koalesce_WhenOpenApiVersionIsShort_ShouldWriteACompleteVersion(string version)
+	{
+		// Arrange & Act
+		var document = await GetContractDocumentAsync(options => options.OpenApiVersion = version);
+
+		// Assert
+		Assert.Matches($@"^{Regex.Escape(version)}\.\d+$", (string?)document["openapi"]);
+	}
+
 	/// <summary>
 	/// Merges the contract fixtures and returns the merged document.
 	/// </summary>

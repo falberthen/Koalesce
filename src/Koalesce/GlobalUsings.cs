@@ -16,6 +16,7 @@ global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Options;
+global using Microsoft.Net.Http.Headers;
 global using Microsoft.OpenApi;
 global using Microsoft.OpenApi.Reader;
 global using Microsoft.OpenApi.YamlReader;

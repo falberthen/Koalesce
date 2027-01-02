@@ -443,7 +443,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 
 	#endregion
 
-	#region TESTS USING FailOnServiceLoadError
+	#region TESTS USING FailOnSourceLoadError
 
 	[Fact]
 	public async Task Koalesce_WhenFailOnLoadErrorIsFalse_AndSourceIsUnreachable_ShouldSkipSourceAndReturnPartialResult()
@@ -455,7 +455,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
-					options.FailOnServiceLoadError = false; // Default behavior
+					options.FailOnSourceLoadError = false; // Default behavior
 
 					// Inject a URL that definitely doesn't exist
 					options.Sources ??= new List<ApiSource>();
@@ -492,7 +492,7 @@ public partial class IntegrationTests : KoalesceIntegrationTestBase
 			builder => builder.Services
 				.AddKoalesce(builder.Configuration, options =>
 				{
-					options.FailOnServiceLoadError = true; // STRICT MODE
+					options.FailOnSourceLoadError = true; // STRICT MODE
 
 					// Inject a URL that definitely doesn't exist
 					options.Sources ??= new List<ApiSource>();

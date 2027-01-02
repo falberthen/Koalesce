@@ -31,12 +31,9 @@ public class CoreOptions : IValidatableObject
 	public CacheOptions Cache { get; set; } = new();
 
 	/// <summary>
-	/// Determines whether Koalesce skips identical paths.
-	/// When set to true (default), identical paths are ignored/skipped.
-	/// When set to false, Koalesce throws an exception when detecting identical
-	///  paths while merging APIs.
+	/// What to do when two sources define the same path and method.
 	/// </summary>
-	public bool SkipIdenticalPaths { get; set; } = true;
+	public PathConflictStrategy PathConflictStrategy { get; set; } = PathConflictStrategy.KeepFirst;
 
 	/// <summary>
 	/// Pattern for resolving schema name conflicts.
@@ -46,10 +43,10 @@ public class CoreOptions : IValidatableObject
 	public string SchemaConflictPattern { get; set; } = CoreConstants.DefaultSchemaConflictPattern;
 
 	/// <summary>
-	/// If true, the merge process will fail and throw an exception if ANY source API cannot be loaded.
-	/// If false (default), unreachable sources are logged and skipped, allowing the Gateway to start partially.
+	/// If true, the merge fails when any source cannot be loaded.
+	/// If false (default), the sources that cannot be loaded are skipped.
 	/// </summary>
-	public bool FailOnServiceLoadError { get; set; } = false;
+	public bool FailOnSourceLoadError { get; set; }
 
 	/// <summary>
 	/// HTTP request timeout in seconds for fetching API specifications.
@@ -82,6 +79,9 @@ public class CoreOptions : IValidatableObject
 				yield return Error("MergeReportEndpoint must be different from MergedEndpoint.", nameof(MergeReportEndpoint));
 		}
 
+		if (!Enum.IsDefined(PathConflictStrategy))
+			yield return Error(CoreConstants.InvalidPathConflictStrategy, nameof(PathConflictStrategy));
+
 		foreach (var error in ValidateCache())
 			yield return error;
 
@@ -110,16 +110,17 @@ public class CoreOptions : IValidatableObject
 	/// </summary>
 	private IEnumerable<ValidationResult> ValidateCache()
 	{
-		int min = Cache.MinExpirationSeconds, absolute = Cache.AbsoluteExpirationSeconds, sliding = Cache.SlidingExpirationSeconds;
+		int absolute = Cache.AbsoluteExpirationSeconds, sliding = Cache.SlidingExpirationSeconds;
+		int sourceLoadError = Cache.SourceLoadErrorExpirationSeconds;
 
-		if (min < 0)
-			yield return Error("MinExpirationSeconds must be a positive value.", nameof(Cache.MinExpirationSeconds));
+		if (absolute <= 0)
+			yield return Error($"AbsoluteExpirationSeconds ({absolute}) must be greater than zero.", nameof(Cache.AbsoluteExpirationSeconds));
 
-		if (absolute < min)
-			yield return Error($"AbsoluteExpirationSeconds ({absolute}) must be at least MinExpirationSeconds ({min}).", nameof(Cache.AbsoluteExpirationSeconds));
+		if (sliding <= 0)
+			yield return Error($"SlidingExpirationSeconds ({sliding}) must be greater than zero.", nameof(Cache.SlidingExpirationSeconds));
 
-		if (sliding < min)
-			yield return Error($"SlidingExpirationSeconds ({sliding}) must be at least MinExpirationSeconds ({min}).", nameof(Cache.SlidingExpirationSeconds));
+		if (sourceLoadError <= 0)
+			yield return Error($"SourceLoadErrorExpirationSeconds ({sourceLoadError}) must be greater than zero.", nameof(Cache.SourceLoadErrorExpirationSeconds));
 
 		if (sliding > absolute)
 			yield return Error($"SlidingExpirationSeconds ({sliding}) cannot be greater than AbsoluteExpirationSeconds ({absolute}).", nameof(Cache.SlidingExpirationSeconds));

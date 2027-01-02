@@ -2,8 +2,7 @@
 
 
 /// <summary>
-/// Exception thrown when a source API definition URL could not be reached or parsed,
-/// and the strict validation (FailOnServiceLoadError) is enabled.
+/// Exception thrown when no source could be loaded, or when one failed and FailOnSourceLoadError is enabled.
 /// </summary>
 public class KoalescePathCouldNotBeLoadedException : Exception
 {

@@ -127,7 +127,7 @@ var app = builder.Build();
 app.UseKoalesce(); // before the gateway middleware
 ```
 
-![Koalesce Report Screenshot](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_Swagger.png)
+![Koalesce Swagger Screenshot](https://raw.githubusercontent.com/falberthen/Koalesce/master/img/Screenshot_Swagger.png)
 
 #### Option B: Using the CLI Tool
 ```bash

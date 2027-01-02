@@ -8,7 +8,8 @@ internal class OpenApiDocumentMerger(
 	OpenApiDefinitionLoader loader,
 	ComponentConflictResolver conflictResolver,
 	OpenApiPathMerger pathMerger,
-	OpenApiDocumentFinalizer finalizer)
+	OpenApiDocumentFinalizer finalizer,
+	ILogger<OpenApiDocumentMerger> logger)
 {
 	private readonly KoalesceOptions _options = options.Value;
 
@@ -23,7 +24,6 @@ internal class OpenApiDocumentMerger(
 		var results = _options.Sources
 			.Zip(loads, (source, load) => new SourceLoadResult(source, load.Source is not null, load.ErrorMessage))
 			.ToList();
-		results.ForEach(report.AddSource);
 
 		var sources = loads.Select(load => load.Source).OfType<LoadedSource>().ToList();
 		if (sources.Count == 0)
@@ -32,6 +32,15 @@ internal class OpenApiDocumentMerger(
 				results.Select(result => $"- {result.DisplayPath}: {result.ErrorMessage}")
 					.Prepend("None of the configured API sources could be loaded.")));
 		}
+
+		int outputMajorVersion = GetMajorVersion(_options.OpenApiVersion);
+		if (!_options.AllowMajorVersionDowngrade)
+			RejectNewerMajorVersions(sources, outputMajorVersion);
+
+		bool isOpenApi2 = outputMajorVersion == GetMajorVersion(KoalesceConstants.OpenApi2Version);
+		bool usesGateway = !string.IsNullOrEmpty(_options.ApiGatewayBaseUrl);
+		if (isOpenApi2 && !usesGateway)
+			OpenApi2Addresses.MoveBasePaths(sources);
 
 		// Links contain the names of path parameters.
 		EquivalentPaths.Resolve(sources);
@@ -44,8 +53,47 @@ internal class OpenApiDocumentMerger(
 		foreach (var source in sources)
 			MergeSource(source, document, report);
 
+		foreach (var (result, load) in results.Zip(loads))
+			report.AddSource(result, isOpenApi2 && load.Source is not null ? FindLosses(load.Source, document) : []);
+
 		await finalizer.FinalizeAsync(document);
 		return (document, results, report.Build());
+	}
+
+	/// <summary>
+	/// Fails when a source has a newer major version than the merged document.
+	/// </summary>
+	private void RejectNewerMajorVersions(List<LoadedSource> sources, int outputMajorVersion)
+	{
+		var newerSources = sources
+			.Where(source => GetMajorVersion(source.OpenApiVersion) > outputMajorVersion)
+			.Select(source => $"{source.ApiName} ({source.OpenApiVersion})")
+			.ToList();
+
+		if (newerSources.Count > 0)
+			throw new KoalesceMajorVersionDowngradeException(_options.OpenApiVersion, newerSources);
+	}
+
+	private static int GetMajorVersion(string version) => System.Version.Parse(version).Major;
+
+	/// <summary>
+	/// Finds and logs the features of a source that OpenAPI 2.0 cannot describe.
+	/// </summary>
+	private List<string> FindLosses(LoadedSource source, OpenApiDocument document)
+	{
+		bool usesGateway = !string.IsNullOrEmpty(_options.ApiGatewayBaseUrl);
+		var losses = OpenApi2Losses.Find(source);
+
+		if (!usesGateway && OpenApi2Addresses.HasOtherAddress(source, document))
+			losses.Add("servers with another address");
+
+		if (losses.Count > 0)
+		{
+			logger.LogWarning("OpenAPI 2.0 cannot fully describe '{ApiName}'. Changed or lost: {Losses}.",
+				source.ApiName, string.Join(", ", losses));
+		}
+
+		return losses;
 	}
 
 	/// <summary>
@@ -132,9 +180,7 @@ internal class OpenApiDocumentMerger(
 
 		if (servers.Count == 0)
 		{
-			bool isFile = string.IsNullOrWhiteSpace(source.Options.Url);
-			string url = isFile ? "/" : new Uri(source.Options.Url!).GetLeftPart(UriPartial.Authority);
-			servers.Add(new OpenApiServer { Url = url, Description = description });
+			servers.Add(new OpenApiServer { Url = source.DefaultServerUrl, Description = description });
 		}
 
 		foreach (var server in servers.Where(server => target.All(existing => existing.Url != server.Url)))

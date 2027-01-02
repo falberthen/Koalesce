@@ -61,9 +61,11 @@ public partial class IntegrationTests
 		"""{ "type": "integer", "exclusiveMinimum": 1, "maximum": 9, "multipleOf": 2 }""")]
 	[InlineData("""{ "type": "integer", "minimum": 1, "exclusiveMinimum": false }""", """{ "type": "integer", "minimum": 1 }""")]
 	[InlineData("""{ "type": "integer", "exclusiveMaximum": 9 }""", """{ "type": "integer", "exclusiveMaximum": 9 }""")]
+	[InlineData("""{ "type": "integer", "minimum": 5, "exclusiveMinimum": 0 }""", """{ "type": "integer", "minimum": 5 }""")]
+	[InlineData("""{ "type": "integer", "maximum": 9, "exclusiveMaximum": 5 }""", """{ "type": "integer", "exclusiveMaximum": 5 }""")]
 	[InlineData("""{ "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 5, "uniqueItems": true }""",
 		"""{ "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 5, "uniqueItems": true }""")]
-	public async Task Koalesce_WhenSwaggerParameterHasRestrictions_ShouldKeepThem(string parameter, string expectedSchema)
+	public async Task Koalesce_WhenOpenApi2ParameterHasRestrictions_ShouldKeepThem(string parameter, string expectedSchema)
 	{
 		// Arrange
 		var queryParameter = CreateParameter("query", parameter);
@@ -83,7 +85,7 @@ public partial class IntegrationTests
 	[InlineData("csv", null, false)]
 	[InlineData("multi", null, null)]
 	[InlineData("pipes", "pipeDelimited", null)]
-	public async Task Koalesce_WhenSwaggerParameterIsAList_ShouldKeepItsFormat(string? format, string? expectedStyle, bool? expectedExplode)
+	public async Task Koalesce_WhenOpenApi2ParameterIsAList_ShouldKeepItsFormat(string? format, string? expectedStyle, bool? expectedExplode)
 	{
 		// Arrange
 		var parameter = CreateParameter("query", """{ "type": "array", "items": { "type": "string" } }""");
@@ -100,7 +102,7 @@ public partial class IntegrationTests
 	}
 
 	[Fact]
-	public async Task Koalesce_WhenSwaggerResponseHasNoSchema_ShouldNotAddContent()
+	public async Task Koalesce_WhenOpenApi2ResponseHasNoSchema_ShouldNotAddContent()
 	{
 		// Arrange & Act
 		var operation = await MergeSwaggerOperationAsync([]);
@@ -244,7 +246,7 @@ public partial class IntegrationTests
 	}
 
 	[Fact]
-	public async Task Koalesce_WhenSwaggerHasNoHost_ShouldUseTheHostOfTheSource()
+	public async Task Koalesce_WhenOpenApi2HasNoHost_ShouldUseTheHostOfTheSource()
 	{
 		// Arrange
 		var specification = """
@@ -301,6 +303,35 @@ public partial class IntegrationTests
 		AssertJson("""{ "code": { "type": "string" }, "size": { "type": "integer" } }""", content["schema"]!["properties"]);
 	}
 
+	[Fact]
+	public async Task Koalesce_WhenABodyIsShared_ShouldKeepTheFormatsOfTheOperation()
+	{
+		// Arrange
+		var specification = """
+			{
+				"swagger": "2.0",
+				"info": { "title": "Orders", "version": "v1" },
+				"parameters": { "order": { "name": "order", "in": "body", "schema": { "type": "string" } } },
+				"paths": {
+					"/orders": {
+						"post": {
+							"consumes": ["text/xml"],
+							"parameters": [{ "$ref": "#/parameters/order" }],
+							"responses": { "200": { "description": "OK" } }
+						}
+					}
+				}
+			}
+			""";
+
+		// Act
+		var document = await MergeRemoteSourceAsync(specification);
+
+		// Assert
+		var content = document["paths"]!["/orders"]!["post"]!["requestBody"]!["content"]!.AsObject();
+		Assert.Equal("text/xml", content.Single().Key);
+	}
+
 	[Theory]
 	[InlineData("""{ "type": "object", "properties": { "id": { "type": "string" }, "extra": false } }""",
 		"""{ "type": "object", "properties": { "id": { "type": "string" }, "extra": { "not": { } } } }""")]
@@ -335,7 +366,7 @@ public partial class IntegrationTests
 	}
 
 	[Fact]
-	public async Task Koalesce_WhenManySwaggerSourcesUseOAuth_ShouldKeepAllOfThem()
+	public async Task Koalesce_WhenManyOpenApi2SourcesUseOAuth_ShouldKeepAllOfThem()
 	{
 		// Arrange
 		const int sourceCount = 60;
@@ -389,7 +420,7 @@ public partial class IntegrationTests
 	[Theory]
 	[InlineData("object", "application/json")]
 	[InlineData("file", "application/octet-stream")]
-	public async Task Koalesce_WhenSwaggerDoesNotDeclareTheResponseFormat_ShouldUseTheOneOfItsType(string type, string expectedFormat)
+	public async Task Koalesce_WhenOpenApi2DoesNotDeclareTheResponseFormat_ShouldUseTheOneOfItsType(string type, string expectedFormat)
 	{
 		// Arrange & Act
 		var document = await MergeRemoteSourceAsync($$"""
@@ -492,7 +523,7 @@ public partial class IntegrationTests
 	[InlineData("/api/v1", null, "/api/v1")]
 	[InlineData("https://orders.test/api", "orders.test", "/api")]
 	[InlineData("//orders.test/api", "orders.test", "/api")]
-	public async Task Koalesce_WhenOutputIsSwagger_ShouldWriteTheAddress(string url, string? expectedHost, string expectedBasePath)
+	public async Task Koalesce_WhenOutputIsOpenApi2_ShouldWriteTheAddress(string url, string? expectedHost, string expectedBasePath)
 	{
 		// Arrange
 		string file = Path.GetTempFileName();
@@ -512,6 +543,7 @@ public partial class IntegrationTests
 				{
 					options.Sources = [new ApiSource { FilePath = file }];
 					options.OpenApiVersion = "2.0";
+					options.AllowMajorVersionDowngrade = true;
 				}));
 
 			// Act
@@ -529,7 +561,7 @@ public partial class IntegrationTests
 	}
 
 	[Fact]
-	public async Task Koalesce_WhenOutputIsSwagger_ShouldKeepUploadsAndUniqueItems()
+	public async Task Koalesce_WhenOutputIsOpenApi2_ShouldKeepUploadsAndUniqueItems()
 	{
 		// Arrange
 		var specification = """
@@ -558,6 +590,35 @@ public partial class IntegrationTests
 		var parameters = document["paths"]!["/orders"]!["post"]!["parameters"]!.AsArray();
 		Assert.True((bool?)parameters.Single(parameter => (string?)parameter!["name"] == "ids")!["uniqueItems"]);
 		Assert.Equal("file", (string?)parameters.Single(parameter => (string?)parameter!["name"] == "photo")!["type"]);
+	}
+
+	[Fact]
+	public async Task Koalesce_WhenOutputIsOpenApi2_ShouldKeepABodyThatAlsoAcceptsAForm()
+	{
+		// Arrange
+		var specification = """
+			{
+				"swagger": "2.0",
+				"info": { "title": "Orders", "version": "v1" },
+				"paths": {
+					"/orders": {
+						"post": {
+							"consumes": ["application/json", "multipart/form-data"],
+							"parameters": [{ "name": "ids", "in": "body", "schema": { "type": "array", "items": { "type": "string" } } }],
+							"responses": { "200": { "description": "OK" } }
+						}
+					}
+				}
+			}
+			""";
+
+		// Act
+		var document = await MergeRemoteSourceAsync(specification, version: "2.0");
+
+		// Assert
+		var operation = document["paths"]!["/orders"]!["post"]!;
+		Assert.Equal("body", (string?)operation["parameters"]!.AsArray().Single()!["in"]);
+		AssertJson("""["application/json"]""", operation["consumes"]);
 	}
 
 	[Fact]
@@ -641,7 +702,7 @@ public partial class IntegrationTests
 	}
 
 	[Fact]
-	public async Task Koalesce_WhenASwaggerExtensionHasReferences_ShouldConvertThem()
+	public async Task Koalesce_WhenAOpenApi2ExtensionHasReferences_ShouldConvertThem()
 	{
 		// Arrange & Act
 		var document = await MergeRemoteSourceAsync("""
@@ -858,7 +919,13 @@ public partial class IntegrationTests
 	/// <summary>
 	/// Merges the given sources and sends their requests to a handler.
 	/// </summary>
-	private async Task<JsonNode> MergeRemoteSourcesAsync(HttpMessageHandler handler, string version, params ApiSource[] sources)
+	private Task<JsonNode> MergeRemoteSourcesAsync(HttpMessageHandler handler, string version, params ApiSource[] sources) =>
+		MergeRemoteSourcesAsync(handler, options => options.OpenApiVersion = version, sources);
+
+	/// <summary>
+	/// Merges the given sources with other settings.
+	/// </summary>
+	private async Task<JsonNode> MergeRemoteSourcesAsync(HttpMessageHandler handler, Action<KoalesceOptions> configure, params ApiSource[] sources)
 	{
 		var koalescingApi = await StartWebApplicationAsync(_contractSettings,
 			builder => builder.Services.AddKoalesce(
@@ -866,7 +933,7 @@ public partial class IntegrationTests
 				options =>
 				{
 					options.Sources = [.. sources];
-					options.OpenApiVersion = version;
+					configure(options);
 				},
 				client => client.ConfigurePrimaryHttpMessageHandler(() => handler)));
 

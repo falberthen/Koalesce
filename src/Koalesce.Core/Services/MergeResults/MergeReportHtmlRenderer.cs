@@ -66,9 +66,21 @@ public static class MergeReportHtmlRenderer
 			Code(source.Path),
 			source.PrefixTagsWith is null ? "&mdash;" : Escape(source.PrefixTagsWith),
 			source.VirtualPrefix is null ? "&mdash;" : Escape(source.VirtualPrefix),
-			source.IsLoaded
-				? "<span class=\"badge ok\">Loaded</span>"
-				: $"<span class=\"badge fail\">Failed</span> <small>{Escape(source.ErrorMessage)}</small>")));
+			BuildSourceStatus(source))));
+
+	/// <summary>
+	/// Shows whether a source was loaded, with its error or its losses.
+	/// </summary>
+	private static string BuildSourceStatus(MergeReportSource source)
+	{
+		if (!source.IsLoaded)
+			return $"<span class=\"badge fail\">Failed</span> <small>{Escape(source.ErrorMessage)}</small>";
+
+		const string loaded = "<span class=\"badge ok\">Loaded</span>";
+		return source.ConversionLosses is null
+			? loaded
+			: $"{loaded} <small>Changed or lost in the output version: {Escape(string.Join(", ", source.ConversionLosses))}</small>";
+	}
 
 	/// <summary>
 	/// Builds the section that lists the renamed components.

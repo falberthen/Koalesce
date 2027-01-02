@@ -51,6 +51,11 @@ internal static class SpecificationWalker
 	}
 
 	/// <summary>
+	/// Indicates whether the keys of a field are user-defined names.
+	/// </summary>
+	public static bool IsNameMap(string key) => NameMaps.Contains(key);
+
+	/// <summary>
 	/// Indicates whether a value is user data, which cannot contain OpenAPI objects.
 	/// </summary>
 	public static bool IsLiteral(string key, bool isArray)

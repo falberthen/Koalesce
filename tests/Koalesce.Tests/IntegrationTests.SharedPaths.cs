@@ -10,7 +10,7 @@ public partial class IntegrationTests
 		// Arrange
 		var koalescingApi = await StartWebApplicationAsync(_sharedPathSettings,
 			builder => builder.Services
-				.AddKoalesce(builder.Configuration, options => options.SkipIdenticalPaths = false));
+				.AddKoalesce(builder.Configuration, options => options.PathConflictStrategy = PathConflictStrategy.Fail));
 
 		// Act
 		var document = JsonNode.Parse(await _httpClient.GetStringAsync(_mergedOpenApiPath))!;

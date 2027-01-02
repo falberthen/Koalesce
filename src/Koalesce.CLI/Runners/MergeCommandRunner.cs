@@ -62,8 +62,7 @@ public class MergeCommandRunner(bool verbose, bool insecure)
 		{
 			return Fail(ConfigurationError, "Configuration Error", string.Join(Environment.NewLine, ex.Failures));
 		}
-		catch (Exception ex) when (ex is KoalesceConfigurationNotFoundException
-			or KoalesceIdenticalPathFoundException or NotSupportedException)
+		catch (Exception ex) when (ex is KoalesceConfigurationNotFoundException or KoalesceIdenticalPathFoundException or KoalesceMajorVersionDowngradeException)
 		{
 			return Fail(ConfigurationError, "Configuration Error", ex.Message);
 		}

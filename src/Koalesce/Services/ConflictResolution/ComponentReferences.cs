@@ -58,8 +58,7 @@ internal static class ComponentReferences
 	/// Returns the name of the schema that a node references, or null when it is not a schema reference.
 	/// </summary>
 	public static string? GetReferencedSchema(JsonNode? node) =>
-		node is JsonObject obj && obj[OpenApiConstants.DollarRef] is JsonValue value && value.TryGetValue(out string? reference)
-			&& reference.StartsWith(SchemaPrefix)
+		(node as JsonObject)?.GetText(OpenApiConstants.DollarRef) is { } reference && reference.StartsWith(SchemaPrefix)
 			? reference[SchemaPrefix.Length..].FromPointerSegment()
 			: null;
 

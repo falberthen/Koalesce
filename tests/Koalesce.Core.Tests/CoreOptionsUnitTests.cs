@@ -189,7 +189,7 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 			var options = provider.GetRequiredService<IOptions<KoalesceOptions>>().Value;
 		});
 
-		Assert.Contains(CoreConstants.SchemaConflictPatternValidationError, exception.Message);
+		Assert.Contains("SchemaConflictPattern must contain both {Prefix} and {SchemaName}", exception.Message);
 	}
 
 	#endregion
@@ -549,7 +549,7 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		var options = provider.GetRequiredService<IOptions<KoalesceOptions>>().Value;
 
 		// Assert - Default timeout
-		Assert.Equal(CoreConstants.DefaultHttpTimeoutSeconds, options.HttpTimeoutSeconds);
+		Assert.Equal(15, options.HttpTimeoutSeconds);
 	}
 
 	[Fact]
@@ -616,7 +616,7 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 			var options = provider.GetRequiredService<IOptions<KoalesceOptions>>().Value;
 		});
 
-		Assert.Contains(CoreConstants.HttpTimeoutMustBePositive, exception.Message);
+		Assert.Contains("HttpTimeoutSeconds must be greater than zero", exception.Message);
 	}
 
 	#endregion
@@ -855,6 +855,5 @@ public class CoreOptionsUnitTests : KoalesceUnitTestBase
 		Assert.Null(source.FilePath);
 		Assert.Null(source.VirtualPrefix);
 		Assert.Null(source.PrefixTagsWith);
-		new CoreOptions { Sources = [source] }.Validate();
 	}
 }

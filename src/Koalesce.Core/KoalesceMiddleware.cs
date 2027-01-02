@@ -5,7 +5,7 @@ namespace Koalesce.Core;
 /// </summary>
 public class KoalesceMiddleware
 {
-	private readonly string? _mergedEndpoint;
+	private readonly string _mergedEndpoint;
 	private readonly string? _mergeReportEndpoint;
 	private readonly bool _reportAsHtml;
 	private readonly string _documentContentType;
@@ -47,6 +47,9 @@ public class KoalesceMiddleware
 		_cache = cache;
 
 		var opts = options.Value;
+		if (string.IsNullOrWhiteSpace(opts.MergedEndpoint))
+			throw new KoalesceInvalidConfigurationValuesException(CoreConstants.MergedEndpointCannotBeEmpty);
+
 		_cacheOptions = opts.Cache;
 		_mergedEndpoint = opts.MergedEndpoint;
 		_mergeReportEndpoint = opts.MergeReportEndpoint;
@@ -61,9 +64,6 @@ public class KoalesceMiddleware
 	/// </summary>
 	public async Task InvokeAsync(HttpContext context)
 	{
-		if (string.IsNullOrEmpty(_mergedEndpoint))
-			throw new KoalesceInvalidConfigurationValuesException(CoreConstants.MergedEndpointCannotBeEmpty);
-
 		if (context.Request.Path.Equals(_mergedEndpoint, StringComparison.OrdinalIgnoreCase))
 			await ServeMergedDocumentAsync(context);
 		else if (!string.IsNullOrEmpty(_mergeReportEndpoint) && context.Request.Path.Equals(_mergeReportEndpoint, StringComparison.OrdinalIgnoreCase))
@@ -96,7 +96,10 @@ public class KoalesceMiddleware
 	{
 		try
 		{
-			if (_cacheOptions.DisableCache || !_cache.TryGetValue(_mergedEndpoint!, out string? document))
+			bool usesCache = !_cacheOptions.DisableCache;
+			string? document = usesCache ? _cache.Get<string>(_mergedEndpoint) : null;
+
+			if (document is null)
 			{
 				_logger.LogInformation("Building the Koalesced document.");
 				var result = await _mergeService.MergeSpecificationsAsync();
@@ -104,11 +107,11 @@ public class KoalesceMiddleware
 				_lastReport = result.Report ?? _lastReport;
 
 				bool isPartial = result.FailedCount > 0;
-				if (!_cacheOptions.DisableCache)
-					_cache.Set(_mergedEndpoint!, document, BuildCacheEntryOptions(isPartial));
+				if (usesCache)
+					_cache.Set(_mergedEndpoint, document, BuildCacheEntryOptions(isPartial));
 			}
 
-			await WriteAsync(context, _documentContentType, document!);
+			await WriteAsync(context, _documentContentType, document);
 		}
 		catch (Exception ex)
 		{
@@ -134,27 +137,21 @@ public class KoalesceMiddleware
 	}
 
 	/// <summary>
-	/// Creates the cache settings, respecting the minimum expiration.
-	/// A partial document expires soon, because the failed source may be available again.
+	/// Creates the cache settings of a merged document.
 	/// </summary>
 	private MemoryCacheEntryOptions BuildCacheEntryOptions(bool isPartial)
 	{
+		var absoluteExpiration = TimeSpan.FromSeconds(_cacheOptions.AbsoluteExpirationSeconds);
+
 		if (isPartial)
 		{
-			var shortExpiration = TimeSpan.FromSeconds(Math.Max(_cacheOptions.MinExpirationSeconds, 1));
-			return new MemoryCacheEntryOptions().SetAbsoluteExpiration(shortExpiration);
+			var sourceLoadErrorExpiration = TimeSpan.FromSeconds(_cacheOptions.SourceLoadErrorExpirationSeconds);
+			bool isShorter = sourceLoadErrorExpiration < absoluteExpiration;
+			return new MemoryCacheEntryOptions().SetAbsoluteExpiration(isShorter ? sourceLoadErrorExpiration : absoluteExpiration);
 		}
 
-		var safeAbsoluteExpiration = Math.Max(
-			_cacheOptions.AbsoluteExpirationSeconds,
-			_cacheOptions.MinExpirationSeconds);
-
-		var safeSlidingExpiration = Math.Max(
-			_cacheOptions.SlidingExpirationSeconds,
-			_cacheOptions.MinExpirationSeconds);
-
 		return new MemoryCacheEntryOptions()
-			.SetAbsoluteExpiration(TimeSpan.FromSeconds(safeAbsoluteExpiration))
-			.SetSlidingExpiration(TimeSpan.FromSeconds(safeSlidingExpiration));
+			.SetAbsoluteExpiration(absoluteExpiration)
+			.SetSlidingExpiration(TimeSpan.FromSeconds(_cacheOptions.SlidingExpirationSeconds));
 	}
 }

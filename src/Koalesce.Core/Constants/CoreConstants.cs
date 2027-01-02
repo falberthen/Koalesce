@@ -3,7 +3,7 @@
 /// <summary>
 /// Defaults and validation messages of the core options.
 /// </summary>
-public static class CoreConstants
+internal static class CoreConstants
 {
 	public const string KoalesceClient = "KoalesceClient";
 	public const int DefaultHttpTimeoutSeconds = 15;
@@ -29,6 +29,9 @@ public static class CoreConstants
 
 	public const string SchemaConflictPatternValidationError =
 		$"SchemaConflictPattern must contain both {PrefixPlaceholder} and {SchemaNamePlaceholder} placeholders.";
+
+	public const string InvalidPathConflictStrategy =
+		"PathConflictStrategy must be KeepFirst or Fail.";
 
 	public const string HttpTimeoutMustBePositive =
 		"HttpTimeoutSeconds must be greater than zero.";
