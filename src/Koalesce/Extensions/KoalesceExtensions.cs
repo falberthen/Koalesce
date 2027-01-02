@@ -61,7 +61,21 @@ public static class KoalesceExtensions
 		services.TryAddSingleton<ComponentConflictResolver>();
 
 		// Configure HttpClient for fetching API specs
-		var httpClientBuilder = services.AddHttpClient(CoreConstants.KoalesceClient, (provider, client) =>
+		AddHttpClient(services, CoreConstants.KoalesceClient, configureHttpClient);
+
+		// A redirect could open an address that the source is not allowed to reference.
+		AddHttpClient(services, OpenApiDefinitionLoader.FilesClient, configureHttpClient)
+			.ConfigurePrimaryHttpMessageHandler((handler, _) => DisableRedirects(handler));
+
+		return services;
+	}
+
+	/// <summary>
+	/// Adds an HTTP client with the configured timeout.
+	/// </summary>
+	private static IHttpClientBuilder AddHttpClient(IServiceCollection services, string name, Action<IHttpClientBuilder>? configure)
+	{
+		var httpClientBuilder = services.AddHttpClient(name, (provider, client) =>
 		{
 			var options = provider.GetRequiredService<IOptions<KoalesceOptions>>().Value;
 			client.DefaultRequestVersion = HttpVersion.Version11;
@@ -70,9 +84,20 @@ public static class KoalesceExtensions
 		});
 
 		// Allow consumer to customize HttpClient (e.g., SSL/TLS, handlers, etc.)
-		configureHttpClient?.Invoke(httpClientBuilder);
+		configure?.Invoke(httpClientBuilder);
 
-		return services;
+		return httpClientBuilder;
+	}
+
+	/// <summary>
+	/// Makes an HTTP handler return the redirects instead of following them.
+	/// </summary>
+	private static void DisableRedirects(HttpMessageHandler handler)
+	{
+		if (handler is HttpClientHandler clientHandler)
+			clientHandler.AllowAutoRedirect = false;
+		else if (handler is SocketsHttpHandler socketsHandler)
+			socketsHandler.AllowAutoRedirect = false;
 	}
 
 	/// <summary>

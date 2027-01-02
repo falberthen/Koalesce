@@ -60,7 +60,7 @@ internal static class ComponentReferences
 	public static string? GetReferencedSchema(JsonNode? node) =>
 		node is JsonObject obj && obj[OpenApiConstants.DollarRef] is JsonValue value && value.TryGetValue(out string? reference)
 			&& reference.StartsWith(SchemaPrefix)
-			? Unescape(reference[SchemaPrefix.Length..])
+			? reference[SchemaPrefix.Length..].FromPointerSegment()
 			: null;
 
 	/// <summary>
@@ -113,7 +113,7 @@ internal static class ComponentReferences
 			string[] segments = reference[Prefix.Length..].Split('/', 3);
 			if (segments.Length > 1)
 			{
-				string name = Unescape(segments[1]);
+				string name = segments[1].FromPointerSegment();
 				string newName = visit(new ComponentKey(segments[0], name));
 
 				if (newName != name)
@@ -127,10 +127,4 @@ internal static class ComponentReferences
 		if (reference != original)
 			obj[key] = reference;
 	}
-
-	/// <summary>
-	/// Decodes a JSON Pointer segment.
-	/// </summary>
-	private static string Unescape(string segment) =>
-		Uri.UnescapeDataString(segment).Replace("~1", "/").Replace("~0", "~");
 }

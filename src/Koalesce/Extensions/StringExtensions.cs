@@ -48,6 +48,29 @@ public static class StringExtensions
 	}
 
 	/// <summary>
+	/// Writes a name as a segment of a reference, such as "~1orders" for "/orders".
+	/// </summary>
+	internal static string ToPointerSegment(this string name) => name.Replace("~", "~0").Replace("/", "~1");
+
+	/// <summary>
+	/// Returns the name in a segment of a reference, such as "/orders" for "~1orders".
+	/// </summary>
+	internal static string FromPointerSegment(this string segment) =>
+		Uri.UnescapeDataString(segment).Replace("~1", "/").Replace("~0", "~");
+
+	/// <summary>
+	/// Adds a numeric suffix to a name that is already in use.
+	/// </summary>
+	internal static string ToUniqueName(this string name, Func<string, bool> isUsed)
+	{
+		string uniqueName = name;
+		for (int suffix = 1; isUsed(uniqueName); suffix++)
+			uniqueName = $"{name}_{suffix}";
+
+		return uniqueName;
+	}
+
+	/// <summary>
 	/// Determines the OpenAPI document format based on the file extension of the specified location.
 	/// </summary>	
 	public static string? GetFormatFromLocation(this string location)

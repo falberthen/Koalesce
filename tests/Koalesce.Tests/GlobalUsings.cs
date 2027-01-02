@@ -18,6 +18,7 @@ global using Microsoft.Extensions.Options;
 global using Microsoft.OpenApi;
 global using SharpYaml;
 global using SharpYaml.Serialization;
+global using System.Collections.Concurrent;
 global using System.Globalization;
 global using System.Net;
 global using System.Net.Mime;
