@@ -5,7 +5,7 @@ namespace Koalesce.Core;
 /// </summary>
 public class KoalesceMiddleware
 {
-	private readonly string? _mergedEndpoint;
+	private readonly string _mergedEndpoint;
 	private readonly string? _mergeReportEndpoint;
 	private readonly bool _reportAsHtml;
 	private readonly string _documentContentType;
@@ -47,6 +47,9 @@ public class KoalesceMiddleware
 		_cache = cache;
 
 		var opts = options.Value;
+		if (string.IsNullOrWhiteSpace(opts.MergedEndpoint))
+			throw new KoalesceInvalidConfigurationValuesException(CoreConstants.MergedEndpointCannotBeEmpty);
+
 		_cacheOptions = opts.Cache;
 		_mergedEndpoint = opts.MergedEndpoint;
 		_mergeReportEndpoint = opts.MergeReportEndpoint;
@@ -61,9 +64,6 @@ public class KoalesceMiddleware
 	/// </summary>
 	public async Task InvokeAsync(HttpContext context)
 	{
-		if (string.IsNullOrEmpty(_mergedEndpoint))
-			throw new KoalesceInvalidConfigurationValuesException(CoreConstants.MergedEndpointCannotBeEmpty);
-
 		if (context.Request.Path.Equals(_mergedEndpoint, StringComparison.OrdinalIgnoreCase))
 			await ServeMergedDocumentAsync(context);
 		else if (!string.IsNullOrEmpty(_mergeReportEndpoint) && context.Request.Path.Equals(_mergeReportEndpoint, StringComparison.OrdinalIgnoreCase))
@@ -97,7 +97,7 @@ public class KoalesceMiddleware
 		try
 		{
 			bool usesCache = !_cacheOptions.DisableCache;
-			string? document = usesCache ? _cache.Get<string>(_mergedEndpoint!) : null;
+			string? document = usesCache ? _cache.Get<string>(_mergedEndpoint) : null;
 
 			if (document is null)
 			{
@@ -108,7 +108,7 @@ public class KoalesceMiddleware
 
 				bool isPartial = result.FailedCount > 0;
 				if (usesCache)
-					_cache.Set(_mergedEndpoint!, document, BuildCacheEntryOptions(isPartial));
+					_cache.Set(_mergedEndpoint, document, BuildCacheEntryOptions(isPartial));
 			}
 
 			await WriteAsync(context, _documentContentType, document);

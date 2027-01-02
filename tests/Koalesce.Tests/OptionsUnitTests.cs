@@ -86,7 +86,7 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedDocumentPath = _mergedEndpoint,
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
 					new { Url = _api1Url }
@@ -119,7 +119,7 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 		{
 			Koalesce = new
 			{
-				MergedDocumentPath = _mergedEndpoint,
+				MergedEndpoint = _mergedEndpoint,
 				Sources = new[]
 				{
 					new { Url = _api1Url }
@@ -140,6 +140,37 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 
 		Assert.NotNull(options);
 		Assert.Empty(options.ApiGatewayBaseUrl);
+	}
+
+	[Theory]
+	[InlineData("SkipIdenticalPaths", "Use 'PathConflictStrategy' with the value KeepFirst or Fail")]
+	[InlineData("FailOnServiceLoadError", "Use 'FailOnSourceLoadError'")]
+	[InlineData("Cache:MinExpirationSeconds", "It was removed")]
+	[InlineData("Cache:DisableCach", "Check its spelling")]
+	[InlineData("MergedEndpont", "Check its spelling")]
+	[InlineData("Info:Titel", "Check its spelling")]
+	[InlineData("Info:Contact:Mail", "Check its spelling")]
+	[InlineData("Info:License:Uri", "Check its spelling")]
+	[InlineData("Sources:0:VirtualPrefx", "Check its spelling")]
+	public void Koalesce_WhenSettingIsUnknown_ShouldFailWithItsNameAndSolution(string setting, string solution)
+	{
+		// Act
+		var exception = Assert.Throws<OptionsValidationException>(() => GetOptions((setting, "true")));
+
+		// Assert
+		Assert.Contains($"Unknown setting 'Koalesce:{setting}'. {solution}", exception.Message);
+	}
+
+	[Fact]
+	public void Koalesce_WhenSettingHasAnotherCasing_ShouldAcceptIt()
+	{
+		// Act
+		var options = GetOptions(("cache:slidingexpirationseconds", "10"), ("info:title", "Shop"), ("sources:0:virtualprefix", "/shop"));
+
+		// Assert
+		Assert.Equal(10, options.Cache.SlidingExpirationSeconds);
+		Assert.Equal("Shop", options.Info.Title);
+		Assert.Equal("/shop", options.Sources[0].VirtualPrefix);
 	}
 
 	[Theory]

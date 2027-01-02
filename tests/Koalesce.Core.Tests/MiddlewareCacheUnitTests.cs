@@ -82,18 +82,29 @@ public class MiddlewareCacheUnitTests : KoalesceUnitTestBase
 		Assert.Equal(2, mergeService.CallCount);
 	}
 
+	[Fact]
+	public void Koalesce_WhenMergedEndpointIsMissing_ShouldFailToStart()
+	{
+		// Arrange, Act & Assert
+		var exception = Assert.Throws<KoalesceInvalidConfigurationValuesException>(() =>
+			CreateMiddleware(new DummyMergeService(), mergedEndpoint: null));
+
+		Assert.Contains("MergedEndpoint", exception.Message);
+	}
+
 	private KoalesceMiddleware CreateMiddleware(
 		DummyMergeService mergeService,
 		int absolute = 600,
 		int sliding = 300,
 		int sourceLoadError = 30,
-		bool disableCache = false)
+		bool disableCache = false,
+		string? mergedEndpoint = _mergedEndpoint)
 	{
 		var configuration = ConfigurationHelper.BuildConfigurationFromObject(new
 		{
 			Koalesce = new
 			{
-				MergedEndpoint = _mergedEndpoint,
+				MergedEndpoint = mergedEndpoint,
 				Sources = new[] { new { Url = _api1Url } },
 				Cache = new
 				{

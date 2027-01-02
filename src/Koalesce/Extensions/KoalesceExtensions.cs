@@ -33,6 +33,8 @@ public static class KoalesceExtensions
 			.ValidateDataAnnotations()
 			.ValidateOnStart();
 
+		services.AddSingleton<IValidateOptions<KoalesceOptions>>(new SettingNameValidator(koalesceSection));
+
 		// Apply code-based configuration if provided
 		if (configureOptions != null)
 			services.PostConfigure(configureOptions);
