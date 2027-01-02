@@ -1,34 +1,22 @@
 namespace Koalesce.Services;
 
 /// <summary>
-/// Prepares the webhooks and the shared paths of a document for the versions before OpenAPI 3.1, which do not have them.
+/// Writes the webhooks of a document in the versions before OpenAPI 3.1, which do not have them.
 /// </summary>
-internal static class PathItemOutput
+internal static class WebhookOutput
 {
-	private const string WebhooksExtension = $"{OpenApiConstants.ExtensionFieldNamePrefix}{OpenApiConstants.Webhooks}";
+	public const string WebhooksExtension = $"{OpenApiConstants.ExtensionFieldNamePrefix}{OpenApiConstants.Webhooks}";
 
 	/// <summary>
-	/// Replaces the shared paths with a copy and writes the webhooks as "x-webhooks".
+	/// Writes the webhooks as "x-webhooks".
 	/// </summary>
 	public static void Prepare(OpenApiDocument document)
 	{
-		ReplaceReferences(document.Paths);
-
 		if (document.Webhooks is not { Count: > 0 } webhooks)
 			return;
 
-		ReplaceReferences(webhooks);
 		document.Extensions ??= new Dictionary<string, IOpenApiExtension>();
 		document.Extensions[WebhooksExtension] = new PathItemMap(webhooks);
-	}
-
-	private static void ReplaceReferences(IDictionary<string, IOpenApiPathItem> pathItems)
-	{
-		foreach (var (name, pathItem) in pathItems.ToList())
-		{
-			if (pathItem is OpenApiPathItemReference { Target: { } target })
-				pathItems[name] = target;
-		}
 	}
 
 	/// <summary>
