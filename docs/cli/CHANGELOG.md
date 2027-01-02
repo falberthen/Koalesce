@@ -6,6 +6,30 @@ All notable changes to **Koalesce.CLI** will be documented in this file.
 
 ---
 
+## [1.0.0-beta.12] - 2027-01-02
+
+### Added
+
+- **Losses in Swagger 2.0 output**: A warning after the summary now shows what each source changed or lost.
+
+### Fixed
+
+- **Banner**: The banner no longer stretches to about 500 columns when the output goes to a file or a CI log.
+
+### Changed
+
+- Updated `Koalesce` dependency to `1.0.0-beta.12`. See the [Koalesce changelog](https://github.com/falberthen/Koalesce/blob/master/docs/CHANGELOG.md).
+
+#### ⚠️ Breaking Changes
+
+These affect your configuration file and return exit code `1`:
+
+- **Renamed settings**: `SkipIdenticalPaths` is now `PathConflictStrategy`, and `FailOnServiceLoadError` is now `FailOnSourceLoadError`.
+- **Unknown settings**: An old or misspelled setting now stops the merge, and the message shows its name.
+- **Major versions**: A source in OpenAPI 3.x now stops a merge to Swagger 2.0. Set `AllowMajorVersionDowngrade` to `true` to accept the losses.
+
+---
+
 ## [1.0.0-beta.11] - 2026-12-26
 
 ### Fixed
