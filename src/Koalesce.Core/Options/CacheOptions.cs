@@ -21,11 +21,10 @@ public class CacheOptions
 	public int SlidingExpirationSeconds { get; set; } = 300;
 
 	/// <summary>
-	/// The minimum allowed expiration time (in seconds) for caching.
-	/// Prevents excessively short cache durations that could cause unnecessary recomputation.
+	/// How long (in seconds) a document is cached when a source could not be loaded, up to the absolute expiration.
 	/// Default: 30 seconds
 	/// </summary>
-	public int MinExpirationSeconds { get; set; } = 30; 
+	public int SourceLoadErrorExpirationSeconds { get; set; } = 30;
 
 	/// <summary>
 	/// Flag to disable caching entirely. If set to `true`, Koalesce will recompute the merged specification on every request.

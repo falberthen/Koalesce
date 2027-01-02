@@ -110,16 +110,17 @@ public class CoreOptions : IValidatableObject
 	/// </summary>
 	private IEnumerable<ValidationResult> ValidateCache()
 	{
-		int min = Cache.MinExpirationSeconds, absolute = Cache.AbsoluteExpirationSeconds, sliding = Cache.SlidingExpirationSeconds;
+		int absolute = Cache.AbsoluteExpirationSeconds, sliding = Cache.SlidingExpirationSeconds;
+		int sourceLoadError = Cache.SourceLoadErrorExpirationSeconds;
 
-		if (min < 0)
-			yield return Error("MinExpirationSeconds must be a positive value.", nameof(Cache.MinExpirationSeconds));
+		if (absolute <= 0)
+			yield return Error($"AbsoluteExpirationSeconds ({absolute}) must be greater than zero.", nameof(Cache.AbsoluteExpirationSeconds));
 
-		if (absolute < min)
-			yield return Error($"AbsoluteExpirationSeconds ({absolute}) must be at least MinExpirationSeconds ({min}).", nameof(Cache.AbsoluteExpirationSeconds));
+		if (sliding <= 0)
+			yield return Error($"SlidingExpirationSeconds ({sliding}) must be greater than zero.", nameof(Cache.SlidingExpirationSeconds));
 
-		if (sliding < min)
-			yield return Error($"SlidingExpirationSeconds ({sliding}) must be at least MinExpirationSeconds ({min}).", nameof(Cache.SlidingExpirationSeconds));
+		if (sourceLoadError <= 0)
+			yield return Error($"SourceLoadErrorExpirationSeconds ({sourceLoadError}) must be greater than zero.", nameof(Cache.SourceLoadErrorExpirationSeconds));
 
 		if (sliding > absolute)
 			yield return Error($"SlidingExpirationSeconds ({sliding}) cannot be greater than AbsoluteExpirationSeconds ({absolute}).", nameof(Cache.SlidingExpirationSeconds));

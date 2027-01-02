@@ -142,6 +142,24 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 		Assert.Empty(options.ApiGatewayBaseUrl);
 	}
 
+	[Theory]
+	[InlineData("0", "10", "30", "AbsoluteExpirationSeconds (0) must be greater than zero")]
+	[InlineData("10", "-1", "30", "SlidingExpirationSeconds (-1) must be greater than zero")]
+	[InlineData("10", "20", "30", "SlidingExpirationSeconds (20) cannot be greater than AbsoluteExpirationSeconds (10)")]
+	[InlineData("10", "5", "0", "SourceLoadErrorExpirationSeconds (0) must be greater than zero")]
+	public void Koalesce_WhenCacheExpirationIsInvalid_ShouldThrowValidationException(
+		string absolute, string sliding, string sourceLoadError, string message)
+	{
+		// Act
+		var exception = Assert.Throws<OptionsValidationException>(() => GetOptions(
+			("Cache:AbsoluteExpirationSeconds", absolute),
+			("Cache:SlidingExpirationSeconds", sliding),
+			("Cache:SourceLoadErrorExpirationSeconds", sourceLoadError)));
+
+		// Assert
+		Assert.Contains(message, exception.Message);
+	}
+
 	[Fact]
 	public void Koalesce_WhenPathConflictStrategyDoesNotExist_ShouldFailWithTheSettingName()
 	{
