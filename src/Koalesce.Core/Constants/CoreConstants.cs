@@ -30,6 +30,9 @@ public static class CoreConstants
 	public const string SchemaConflictPatternValidationError =
 		$"SchemaConflictPattern must contain both {PrefixPlaceholder} and {SchemaNamePlaceholder} placeholders.";
 
+	public const string InvalidPathConflictStrategy =
+		"PathConflictStrategy must be KeepFirst or Fail.";
+
 	public const string HttpTimeoutMustBePositive =
 		"HttpTimeoutSeconds must be greater than zero.";
 

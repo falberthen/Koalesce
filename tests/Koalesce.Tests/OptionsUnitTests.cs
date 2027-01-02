@@ -141,4 +141,28 @@ public class OptionsUnitTests : KoalesceUnitTestBase
 		Assert.NotNull(options);
 		Assert.Empty(options.ApiGatewayBaseUrl);
 	}
+
+	[Fact]
+	public void Koalesce_WhenPathConflictStrategyDoesNotExist_ShouldFailWithTheSettingName()
+	{
+		// Act
+		var exception = Assert.ThrowsAny<Exception>(() => GetOptions(("PathConflictStrategy", "KeepLast")));
+
+		// Assert
+		Assert.Contains("PathConflictStrategy", exception.Message);
+	}
+
+	/// <summary>
+	/// Returns the options of a configuration with one source and the given settings.
+	/// </summary>
+	private KoalesceOptions GetOptions(params (string Name, string Value)[] settings)
+	{
+		var values = settings.ToDictionary(setting => $"Koalesce:{setting.Name}", setting => (string?)setting.Value);
+		values["Koalesce:Sources:0:Url"] = _api1Url;
+
+		var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+		Services.AddKoalesce(configuration);
+
+		return Services.BuildServiceProvider().GetRequiredService<IOptions<KoalesceOptions>>().Value;
+	}
 }

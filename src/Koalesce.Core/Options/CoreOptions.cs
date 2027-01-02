@@ -31,12 +31,9 @@ public class CoreOptions : IValidatableObject
 	public CacheOptions Cache { get; set; } = new();
 
 	/// <summary>
-	/// Determines whether Koalesce skips identical paths.
-	/// When set to true (default), identical paths are ignored/skipped.
-	/// When set to false, Koalesce throws an exception when detecting identical
-	///  paths while merging APIs.
+	/// What to do when two sources define the same path and method.
 	/// </summary>
-	public bool SkipIdenticalPaths { get; set; } = true;
+	public PathConflictStrategy PathConflictStrategy { get; set; } = PathConflictStrategy.KeepFirst;
 
 	/// <summary>
 	/// Pattern for resolving schema name conflicts.
@@ -81,6 +78,9 @@ public class CoreOptions : IValidatableObject
 			if (string.Equals(MergeReportEndpoint, MergedEndpoint, StringComparison.OrdinalIgnoreCase))
 				yield return Error("MergeReportEndpoint must be different from MergedEndpoint.", nameof(MergeReportEndpoint));
 		}
+
+		if (!Enum.IsDefined(PathConflictStrategy))
+			yield return Error(CoreConstants.InvalidPathConflictStrategy, nameof(PathConflictStrategy));
 
 		foreach (var error in ValidateCache())
 			yield return error;

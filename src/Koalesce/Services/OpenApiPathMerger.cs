@@ -57,7 +57,7 @@ internal class OpenApiPathMerger(IOptions<KoalesceOptions> options, ILogger<Open
 				continue;
 			}
 
-			if (!_options.SkipIdenticalPaths)
+			if (_options.PathConflictStrategy == PathConflictStrategy.Fail)
 				throw new KoalesceIdenticalPathFoundException(path, api.ApiName);
 
 			report.AddSkippedPath(path, method.Method, api.ApiName);

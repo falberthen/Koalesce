@@ -5,7 +5,7 @@ public partial class IntegrationTests
 	const string _identicalPathSettings = "RestAPIs/appsettings.identicalpaths.json";	
 
 	[Fact]
-	public async Task KoalesceForOpenAPI_WhenIdenticalPaths_AndSkipIdenticalPathsIsFalse_ShouldReturnHttp500()
+	public async Task KoalesceForOpenAPI_WhenIdenticalPaths_AndPathConflictStrategyIsFail_ShouldReturnHttp500()
 	{
 		// Arrange
 		var koalescingApi = await StartWebApplicationAsync(_identicalPathSettings, builder =>
